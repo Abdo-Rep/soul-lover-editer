@@ -24,8 +24,16 @@ import {
 import { Link } from 'react-router-dom'
 import FeedbackModal from '../components/FeedbackModal'
 import NewYearGreeting from '../components/NewYearGreeting'
+import NewYearVideoIntro from '../components/NewYearVideoIntro'
 import NewYearSticker from '../components/NewYearStickers'
-import { DEFAULT_NEW_YEAR, NEW_YEAR_PRESETS, NEW_YEAR_STICKERS, normalizeNewYear } from '../data/newYearDefaults'
+import {
+  DEFAULT_NEW_YEAR,
+  NEW_YEAR_INTRO_VIDEOS,
+  NEW_YEAR_PRESETS,
+  NEW_YEAR_STICKERS,
+  getIntroVideoSrc,
+  normalizeNewYear,
+} from '../data/newYearDefaults'
 import QRCodeModal from '../components/dashboard/QRCodeModal'
 import VoiceRecorder from '../components/dashboard/VoiceRecorder'
 import PWAInstallBanner from '../components/dashboard/PWAInstallBanner'
@@ -608,6 +616,7 @@ export default function Dashboard() {
 
   const [trackModes, setTrackModes] = useState({})
   const [showNewYearPreview, setShowNewYearPreview] = useState(false)
+  const [showVideoIntroPreview, setShowVideoIntroPreview] = useState(false)
   const countdownsList = useMemo(() => {
     return (content?.countdowns || []).map((item, idx) => ({
       ...item,
@@ -962,6 +971,42 @@ export default function Dashboard() {
                 <span>معاينة التهنئة دلوقتي</span>
               </button>
             </div>
+
+            {/* Intro Video Selector */}
+            <Field
+              label="فيديو الدخلة بعد الباسورد 🎬"
+              hint="الفيديو بيشتغل بصوته أول ما الزائر يفتح الباسورد، وبعدين يفتحله كارت التهنئة والأغنية"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {NEW_YEAR_INTRO_VIDEOS.map((vid) => {
+                  const selected = (ny.introVideo || '2027-26') === vid.id
+                  return (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      onClick={() => updateNY({ introVideo: vid.id })}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-3 text-xs font-bold transition active:scale-95 cursor-pointer ${
+                        selected
+                          ? 'border-rose-500 bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md ring-2 ring-rose-200'
+                          : 'border-rose-200 bg-white text-rose-700 shadow-xs hover:border-rose-300 hover:bg-rose-50/70'
+                      }`}
+                    >
+                      {selected && <Check size={13} strokeWidth={3} />}
+                      <span>{vid.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {getIntroVideoSrc(ny.introVideo) && (
+                <button
+                  type="button"
+                  onClick={() => setShowVideoIntroPreview(true)}
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50/70 px-4 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 cursor-pointer"
+                >
+                  <span>تجربة فيديو الدخلة دلوقتي ▶</span>
+                </button>
+              )}
+            </Field>
 
             {/* Animated Sticker Picker */}
             <Field
@@ -1703,6 +1748,12 @@ export default function Dashboard() {
           config={content?.newYear}
           primaryColor={content?.appearance?.primaryColor || '#fb7185'}
           onClose={() => setShowNewYearPreview(false)}
+        />
+
+        <NewYearVideoIntro
+          isOpen={showVideoIntroPreview}
+          src={getIntroVideoSrc(content?.newYear?.introVideo ?? '2027-26')}
+          onComplete={() => setShowVideoIntroPreview(false)}
         />
       </div>
     </div>

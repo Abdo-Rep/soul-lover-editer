@@ -4,6 +4,7 @@ import FlowPage from '../components/FlowPage'
 import { RevealGroup, RevealItem } from '../components/Reveal'
 import { useContent } from '../context/ContentContext'
 import { useMusic } from '../context/MusicContext'
+import { getIntroVideoSrc } from '../data/newYearDefaults'
 
 export default function Enter({ onLogin }) {
   const passwordRef = useRef('')
@@ -16,6 +17,10 @@ export default function Enter({ onLogin }) {
 
   const isEn = content.language === 'en' || content.language === 'en-GB'
   const isEs = content.language === 'es'
+  const preloadIntroSrc =
+    content?.newYear?.enabled !== false
+      ? getIntroVideoSrc(content?.newYear?.introVideo ?? '2027-26')
+      : ''
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -35,8 +40,13 @@ export default function Enter({ onLogin }) {
         return
       }
 
-      // Prime/start music ONLY on successful validation
-      primeAudio()
+      // Only prime background music immediately if no video intro will play its own audio
+      const hasIntroVideo =
+        content?.newYear?.enabled !== false &&
+        Boolean(getIntroVideoSrc(content?.newYear?.introVideo ?? '2027-26'))
+      if (!hasIntroVideo) {
+        primeAudio()
+      }
       onLogin(currentPass)
     } catch {
       setError(isEs ? 'Error al verificar la contraseña — intente de nuevo' : isEn ? 'Could not verify password — please try again' : 'تعذّر التحقق من كلمة المرور — حاول مرة أخرى')
@@ -121,6 +131,16 @@ export default function Enter({ onLogin }) {
           <p className="text-center text-xs text-rose-300">{content.login?.footer}</p>
         </RevealItem>
       </RevealGroup>
+      {preloadIntroSrc ? (
+        <video
+          src={preloadIntroSrc}
+          preload="auto"
+          muted
+          playsInline
+          className="hidden"
+          aria-hidden="true"
+        />
+      ) : null}
     </FlowPage>
   )
 }

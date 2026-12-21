@@ -4,12 +4,12 @@ import NewYearSticker from './NewYearStickers'
 import { normalizeNewYear } from '../data/newYearDefaults'
 
 /**
- * Full-screen cinematic New Year 2027 celebration overlay.
- * - BIG, lush glowing HTML5 Canvas fireworks rendered ABOVE the card (z-30, pointer-events-none)
- *   so tap/click bursts shine right where you touch — even on the card itself!
- * - Matches Soulove's exact site theme identity (light & dark mode via --theme-* CSS vars)
- * - NO close X button, NO sparkles icon, NO eyebrow pill above the year
- * - Smooth 2026 -> 2027 year reveal, NO forced timer
+ * Full-screen cardless cinematic New Year 2027 reveal.
+ * Sequence:
+ *   1. Stage '2026'   -> giant 2026 alone on full screen
+ *   2. Stage '2027'   -> transforms smoothly into giant 2027 alone with BIG fireworks
+ *   3. Stage 'reveal' -> 2027 glides up smoothly, then sticker, title, Egyptian message & sleek button fade in directly on the open screen (NO card box!)
+ * - BIG glowing HTML5 Canvas fireworks rendered ABOVE content (z-30, pointer-events-none) so tap bursts work everywhere!
  */
 function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
   const canvasRef = useRef(null)
@@ -42,7 +42,6 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
       const mainColor = palette[Math.floor(Math.random() * palette.length)]
       const ringColor = palette[Math.floor(Math.random() * palette.length)]
 
-      // Outer lush shell with trails
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25
         const speed = (Math.random() * 5.2 + 2.6) * power
@@ -61,7 +60,6 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
         })
       }
 
-      // Inner bright core ring
       const innerCount = Math.round(count * 0.45)
       for (let i = 0; i < innerCount; i++) {
         const angle = (Math.PI * 2 * i) / innerCount + (Math.random() - 0.5) * 0.2
@@ -103,12 +101,11 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
       }
     }
 
-    // Grand BIG opening fireworks
     const openingTimers = []
     if (!prefersReduced) {
-      openingTimers.push(setTimeout(() => spawnBurst(width * 0.22, height * 0.22, 78, 1.6), 120))
-      openingTimers.push(setTimeout(() => spawnBurst(width * 0.78, height * 0.2, 78, 1.6), 340))
-      openingTimers.push(setTimeout(() => spawnBurst(width * 0.5, height * 0.14, 90, 1.75), 620))
+      openingTimers.push(setTimeout(() => spawnBurst(width * 0.24, height * 0.26, 76, 1.55), 750))
+      openingTimers.push(setTimeout(() => spawnBurst(width * 0.76, height * 0.24, 76, 1.55), 950))
+      openingTimers.push(setTimeout(() => spawnBurst(width * 0.5, height * 0.38, 92, 1.75), 1100))
     }
 
     const autoLaunchTimer = prefersReduced
@@ -117,7 +114,7 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
           if (document.visibilityState === 'visible') {
             launchRocket()
           }
-        }, 1450)
+        }, 1500)
 
     let rafId = 0
     let tick = 0
@@ -125,7 +122,6 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
       tick += 0.04
       ctx.clearRect(0, 0, width, height)
 
-      // Ascending rockets with glowing tails
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i]
         r.px = r.x
@@ -152,7 +148,6 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
         }
       }
 
-      // Lush glowing particles with motion tails
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i]
         p.px = p.x
@@ -171,7 +166,6 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
         const flicker = p.twinkle ? 0.65 + 0.35 * Math.sin(tick * 10 + i) : 1
         const alpha = Math.max(0, p.alpha * flicker)
 
-        // Luminous trail
         ctx.globalAlpha = alpha * 0.55
         ctx.strokeStyle = p.color
         ctx.lineWidth = p.size * 0.7
@@ -181,14 +175,12 @@ function FireworksCanvas({ burstTriggerRef, primaryColor = '#fb7185' }) {
         ctx.lineTo(p.x, p.y)
         ctx.stroke()
 
-        // Outer soft halo
         ctx.globalAlpha = alpha * 0.32
         ctx.fillStyle = p.color
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2)
         ctx.fill()
 
-        // Bright core spark
         ctx.globalAlpha = alpha
         ctx.fillStyle = p.color
         ctx.beginPath()
@@ -226,18 +218,24 @@ export default function NewYearGreeting({
   onClose,
 }) {
   const data = normalizeNewYear(config)
-  const [showNewYear, setShowNewYear] = useState(false)
+  // '2026' -> '2027' -> 'reveal'
+  const [stage, setStage] = useState('2026')
   const burstTriggerRef = useRef(null)
   const isDark =
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 
   useEffect(() => {
     if (!isOpen) {
-      setShowNewYear(false)
+      setStage('2026')
       return undefined
     }
-    const timer = setTimeout(() => setShowNewYear(true), 620)
-    return () => clearTimeout(timer)
+    setStage('2026')
+    const t1 = setTimeout(() => setStage('2027'), 750)
+    const t2 = setTimeout(() => setStage('reveal'), 1750)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
   }, [isOpen])
 
   const triggerFirework = (e) => {
@@ -254,7 +252,7 @@ export default function NewYearGreeting({
     }
     setTimeout(() => {
       onClose?.()
-    }, 280)
+    }, 260)
   }
 
   return (
@@ -265,141 +263,205 @@ export default function NewYearGreeting({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.4 }}
+          transition={{ duration: 0.45 }}
           onClick={triggerFirework}
           dir="rtl"
-          className="fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto select-none cursor-pointer"
+          className="fixed inset-0 z-[999] flex flex-col items-center justify-center p-6 overflow-y-auto select-none cursor-pointer text-center"
           style={{
             background: isDark
-              ? 'radial-gradient(circle at 50% 30%, rgba(var(--theme-rgb, 251, 113, 133), 0.22), rgba(10, 8, 16, 0.92))'
-              : 'radial-gradient(circle at 50% 30%, rgba(var(--theme-rgb, 251, 113, 133), 0.20), rgba(255, 241, 242, 0.88))',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
+              ? 'radial-gradient(circle at 50% 35%, rgba(var(--theme-rgb, 251, 113, 133), 0.24), rgba(10, 8, 16, 0.96) 72%)'
+              : 'radial-gradient(circle at 50% 35%, #ffffff 0%, var(--theme-50, #fff1f2) 55%, var(--theme-100, #ffe4e6) 100%)',
           }}
         >
-          {/* Subtle ambient romantic backdrop blended to match theme */}
-          <img
-            src="/new-year-bg.jpg"
-            alt=""
-            aria-hidden="true"
-            className={`fixed inset-0 w-full h-full object-cover pointer-events-none ${
-              isDark ? 'opacity-30' : 'opacity-18 mix-blend-multiply'
-            }`}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none'
-            }}
-          />
+          {/* Pure CSS airy luxury silk & champagne bokeh backdrop (adapts to every client's theme!) */}
+          <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+            <div
+              className="absolute -top-24 -right-24 h-80 w-80 sm:h-[26rem] sm:w-[26rem] rounded-full blur-3xl"
+              style={{
+                background: isDark
+                  ? 'radial-gradient(circle, rgba(251, 191, 36, 0.22), transparent 70%)'
+                  : 'radial-gradient(circle, rgba(253, 230, 138, 0.55), transparent 70%)',
+              }}
+            />
+            <div
+              className="absolute -bottom-28 -left-24 h-80 w-80 sm:h-[28rem] sm:w-[28rem] rounded-full blur-3xl"
+              style={{
+                background: isDark
+                  ? 'radial-gradient(circle, rgba(var(--theme-rgb, 251, 113, 133), 0.28), transparent 70%)'
+                  : 'radial-gradient(circle, rgba(var(--theme-rgb, 251, 113, 133), 0.28), transparent 70%)',
+              }}
+            />
+            <div
+              className="absolute top-1/4 -left-16 h-60 w-60 rounded-full blur-3xl"
+              style={{
+                background: isDark
+                  ? 'radial-gradient(circle, rgba(251, 191, 36, 0.14), transparent 70%)'
+                  : 'radial-gradient(circle, rgba(254, 205, 211, 0.55), transparent 70%)',
+              }}
+            />
+            <div
+              className="absolute bottom-1/4 -right-12 h-56 w-56 rounded-full blur-3xl"
+              style={{
+                background: isDark
+                  ? 'radial-gradient(circle, rgba(var(--theme-rgb, 251, 113, 133), 0.18), transparent 70%)'
+                  : 'radial-gradient(circle, rgba(253, 230, 138, 0.42), transparent 70%)',
+              }}
+            />
+            {/* Delicate static bokeh circles */}
+            <span
+              className="absolute top-[14%] right-[14%] h-14 w-14 rounded-full blur-md"
+              style={{ background: isDark ? 'rgba(253,230,138,0.12)' : 'rgba(253,230,138,0.45)' }}
+            />
+            <span
+              className="absolute top-[22%] left-[12%] h-10 w-10 rounded-full blur-md"
+              style={{ background: isDark ? 'rgba(253,164,175,0.12)' : 'rgba(253,164,175,0.35)' }}
+            />
+            <span
+              className="absolute bottom-[18%] right-[18%] h-12 w-12 rounded-full blur-md"
+              style={{ background: isDark ? 'rgba(253,164,175,0.10)' : 'rgba(253,164,175,0.30)' }}
+            />
+          </div>
 
-          {/* Main Card — Matches Soulove's Exact Brand Identity (Light & Dark Mode) */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.88, y: 24 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: -16 }}
-            transition={{ type: 'spring', stiffness: 210, damping: 22 }}
-            onClick={triggerFirework}
-            className="relative z-10 w-full max-w-md rounded-4xl border px-6 py-8 sm:px-8 sm:py-10 text-center"
-            style={{
-              background: isDark
-                ? 'linear-gradient(160deg, var(--theme-100, #231622) 0%, rgba(16, 12, 22, 0.92) 100%)'
-                : 'linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, var(--theme-50, #fff1f2) 100%)',
-              borderColor: isDark
-                ? 'rgba(var(--theme-rgb, 251, 113, 133), 0.35)'
-                : 'rgba(var(--theme-rgb, 251, 113, 133), 0.25)',
-              boxShadow: isDark
-                ? '0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05) inset'
-                : '0 22px 60px rgba(var(--theme-rgb, 251, 113, 133), 0.22), 0 0 0 1px rgba(255, 255, 255, 0.85) inset',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-            }}
-          >
-            {/* Animated Year Flip: 2026 -> 2027 (Clean, NO eyebrow above it) */}
-            <div className="relative h-16 sm:h-20 flex items-center justify-center overflow-hidden">
+          {/* Open, cardless centered stack */}
+          <div className="relative z-10 flex w-full max-w-md flex-col items-center justify-center">
+            {/* STAGE 1 & 2: Giant 2026 -> 2027 alone first, then glides up cleanly */}
+            <motion.div
+              layout
+              transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+              className="relative flex items-center justify-center"
+            >
               <AnimatePresence mode="wait">
-                {!showNewYear ? (
+                {stage === '2026' ? (
                   <motion.span
                     key="year-2026"
-                    initial={{ opacity: 1, y: 0, scale: 0.95 }}
-                    exit={{ opacity: 0, y: -42, filter: 'blur(6px)', scale: 0.85 }}
-                    transition={{ duration: 0.42, ease: 'easeInOut' }}
-                    className="font-display text-5xl sm:text-6xl font-black tracking-widest tabular-nums text-rose-300"
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, y: -48, filter: 'blur(10px)', scale: 0.8 }}
+                    transition={{ duration: 0.45, ease: 'easeInOut' }}
+                    className={`font-display font-black tracking-widest tabular-nums text-7xl sm:text-8xl ${
+                      isDark ? 'text-white/55' : 'text-rose-300'
+                    }`}
                   >
                     2026
                   </motion.span>
                 ) : (
                   <motion.span
                     key="year-2027"
-                    initial={{ opacity: 0, y: 42, scale: 0.72, filter: 'blur(8px)' }}
-                    animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-                    transition={{ type: 'spring', stiffness: 185, damping: 16 }}
-                    className="font-display text-6xl sm:text-7xl font-black tracking-widest tabular-nums bg-clip-text text-transparent"
+                    initial={{ opacity: 0, y: 48, scale: 0.65, filter: 'blur(10px)' }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: stage === 'reveal' ? 0.86 : 1.08,
+                      filter: 'blur(0px)',
+                    }}
+                    transition={{ type: 'spring', stiffness: 165, damping: 16 }}
+                    className="font-display font-black tracking-widest tabular-nums text-7xl sm:text-8xl bg-clip-text text-transparent"
                     style={{
                       backgroundImage: `linear-gradient(135deg, ${primaryColor} 0%, var(--theme-600, #e11d48) 55%, #f59e0b 100%)`,
-                      filter: `drop-shadow(0 6px 18px rgba(var(--theme-rgb, 244, 63, 94), 0.30))`,
+                      filter: 'drop-shadow(0 8px 24px rgba(var(--theme-rgb, 244, 63, 94), 0.32))',
                     }}
                   >
                     2027
                   </motion.span>
                 )}
               </AnimatePresence>
-            </div>
+            </motion.div>
 
-            {/* Cute Animated Sticker */}
-            {data.sticker !== 'none' && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.22, type: 'spring', stiffness: 200, damping: 15 }}
-                className="my-4"
-              >
-                <NewYearSticker type={data.sticker} className="w-36 h-36 sm:w-40 sm:h-40" />
-              </motion.div>
-            )}
+            {/* STAGE 3: Sticker, Title, Message, and sleek Button appear AFTER 2026 -> 2027 */}
+            <AnimatePresence>
+              {stage === 'reveal' && (
+                <motion.div
+                  key="ny-reveal-content"
+                  initial={{ opacity: 0, y: 26 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex w-full flex-col items-center"
+                >
+                  {/* Still, borderless sticker */}
+                  {data.sticker !== 'none' && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.82 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ delay: 0.1, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      className="mt-3 mb-4"
+                    >
+                      <NewYearSticker type={data.sticker} className="w-40 h-40 sm:w-44 sm:h-44" />
+                    </motion.div>
+                  )}
 
-            {/* Title — Matches Soulove Typography */}
-            <motion.h2
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.32 }}
-              className="font-display mt-2 text-2xl sm:text-3xl font-bold text-rose-900 leading-snug"
-            >
-              {data.title}
-            </motion.h2>
+                  {/* Title */}
+                  <motion.h2
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.25, duration: 0.45 }}
+                    className={`font-display text-2xl sm:text-[2rem] font-extrabold leading-snug tracking-tight ${
+                      isDark ? 'text-white' : 'text-rose-900'
+                    }`}
+                  >
+                    {data.title}
+                  </motion.h2>
 
-            {/* Egyptian Romantic Message */}
-            <motion.p
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.46 }}
-              className="mt-3.5 text-sm sm:text-base leading-loose text-rose-700 font-medium whitespace-pre-line"
-            >
-              {data.message}
-            </motion.p>
+                  {/* Delicate luxury divider hairline */}
+                  <motion.div
+                    initial={{ scaleX: 0, opacity: 0 }}
+                    animate={{ scaleX: 1, opacity: 1 }}
+                    transition={{ delay: 0.34, duration: 0.45 }}
+                    className="my-3.5 h-[1.5px] w-16 rounded-full"
+                    style={{
+                      background: isDark
+                        ? 'linear-gradient(90deg, transparent, rgba(253,230,138,0.65), transparent)'
+                        : `linear-gradient(90deg, transparent, ${primaryColor}, transparent)`,
+                      opacity: isDark ? 0.85 : 0.45,
+                    }}
+                  />
 
-            {/* CTA Button — Sleek, classy, borderless pill matching site theme */}
-            <motion.button
-              type="button"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.58 }}
-              whileHover={{ scale: 1.04, y: -1 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={handleEnterClick}
-              className="mt-6 inline-flex items-center justify-center rounded-full px-9 py-2.5 text-sm font-semibold text-white transition-shadow duration-300 cursor-pointer border-0 outline-none"
-              style={{
-                background: `linear-gradient(135deg, ${primaryColor} 0%, var(--theme-600, #e11d48) 100%)`,
-                boxShadow:
-                  '0 10px 24px -6px rgba(var(--theme-rgb, 244, 63, 94), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
-              }}
-            >
-              <span className="font-display tracking-wide">{data.buttonText}</span>
-            </motion.button>
+                  {/* Egyptian Romantic Message — luxury love-letter typography */}
+                  <motion.p
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.42, duration: 0.45 }}
+                    className={`max-w-[22rem] text-[15px] sm:text-[17px] leading-[2.1] font-medium whitespace-pre-line ${
+                      isDark ? 'text-rose-50/90' : 'text-rose-800/90'
+                    }`}
+                  >
+                    {data.message}
+                  </motion.p>
 
-            <p className="mt-3.5 text-[11px] text-rose-400">
-              المس الشاشة في أي مكان عشان تطلّع ألعاب نارية
-            </p>
-          </motion.div>
+                  {/* Sleek, classy, borderless pill button */}
+                  <motion.button
+                    type="button"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.58, duration: 0.45 }}
+                    whileHover={{ scale: 1.04, y: -1 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={handleEnterClick}
+                    className="mt-7 inline-flex items-center justify-center rounded-full px-9 py-2.5 text-sm font-semibold text-white transition-shadow duration-300 cursor-pointer border-0 outline-none"
+                    style={{
+                      background: `linear-gradient(135deg, ${primaryColor} 0%, var(--theme-600, #e11d48) 100%)`,
+                      boxShadow:
+                        '0 10px 24px -6px rgba(var(--theme-rgb, 244, 63, 94), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
+                    }}
+                  >
+                    <span className="font-display tracking-wide">{data.buttonText}</span>
+                  </motion.button>
 
-          {/* Interactive Fireworks Canvas ABOVE the card so every tap bursts visibly! */}
+                  <motion.p
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.78 }}
+                    className={`mt-4 text-[11px] ${
+                      isDark ? 'text-rose-200/50' : 'text-rose-400'
+                    }`}
+                  >
+                    المس الشاشة في أي مكان عشان تطلّع ألعاب نارية
+                  </motion.p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Interactive Fireworks Canvas ABOVE everything */}
           <FireworksCanvas burstTriggerRef={burstTriggerRef} primaryColor={primaryColor} />
         </motion.div>
       )}

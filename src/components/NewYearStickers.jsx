@@ -37,59 +37,15 @@ function SparkleStar({ x, y, size = 6, delay = 0, color = '#fbbf24' }) {
   )
 }
 
-function AnimatedMochiSticker({ src, type }) {
-  const animations = {
-    'mochi-kiss': {
-      animate: { rotate: [-2.5, 2.5, -2.5], scale: [1, 1.045, 1], y: [0, -4, 0] },
-      transition: { duration: 1.9, repeat: Infinity, ease: 'easeInOut' },
-    },
-    'mochi-hug': {
-      animate: { scale: [1, 1.06, 1], y: [0, -5, 0] },
-      transition: { duration: 1.5, repeat: Infinity, ease: 'easeInOut' },
-    },
-    'mochi-gift': {
-      animate: { y: [0, -7, 0], rotate: [-2, 2, -2] },
-      transition: { duration: 1.35, repeat: Infinity, ease: 'easeInOut' },
-    },
-    'mochi-night': {
-      animate: { scale: [1, 1.03, 1], y: [0, -2, 0] },
-      transition: { duration: 2.6, repeat: Infinity, ease: 'easeInOut' },
-    },
-  }
-  const anim = animations[type] || animations['mochi-kiss']
-
+function StaticMochiSticker({ src }) {
   return (
-    <div className="relative w-full h-full flex items-center justify-center">
-      {/* Subtle floating hearts around the sticker */}
-      <motion.span
-        className="absolute -top-1 right-2 text-rose-400 text-xs leading-none pointer-events-none"
-        animate={{ y: [0, -14], opacity: [0, 1, 0], scale: [0.7, 1.15, 0.8] }}
-        transition={{ duration: 2.0, repeat: Infinity, ease: 'easeOut' }}
-      >
-        ♥
-      </motion.span>
-      <motion.span
-        className="absolute top-2 -left-1 text-amber-400 text-[10px] leading-none pointer-events-none"
-        animate={{ y: [0, -12], opacity: [0, 1, 0], scale: [0.6, 1.1, 0.7] }}
-        transition={{ duration: 2.2, repeat: Infinity, delay: 0.7, ease: 'easeOut' }}
-      >
-        ♥
-      </motion.span>
-
-      <motion.div
-        animate={anim.animate}
-        transition={anim.transition}
-        className="relative w-full h-full aspect-square max-w-[140px] max-h-[140px] overflow-hidden rounded-3xl border-2 border-white shadow-[0_10px_28px_rgba(var(--theme-rgb,244,63,94),0.22)] bg-[#fff7f8]"
-      >
-        <img
-          src={src}
-          alt=""
-          loading="eager"
-          draggable={false}
-          className="w-full h-full object-cover select-none"
-        />
-      </motion.div>
-    </div>
+    <img
+      src={src}
+      alt=""
+      loading="eager"
+      draggable={false}
+      className="w-full h-full aspect-square object-contain select-none border-0 shadow-none bg-transparent"
+    />
   )
 }
 
@@ -410,10 +366,10 @@ function HeartsBurstSticker() {
 }
 
 const IMAGE_STICKER_SRCS = {
-  'mochi-kiss': '/stickers/mochi-kiss.jpg',
-  'mochi-hug': '/stickers/mochi-hug.jpg',
-  'mochi-gift': '/stickers/mochi-gift.jpg',
-  'mochi-night': '/stickers/mochi-night.jpg',
+  'mochi-kiss': '/stickers/mochi-kiss.png',
+  'mochi-hug': '/stickers/mochi-hug.png',
+  'mochi-gift': '/stickers/mochi-gift.png',
+  'mochi-night': '/stickers/mochi-night.png',
 }
 
 export default function NewYearSticker({ type = 'mochi-kiss', className = 'w-32 h-32' }) {
@@ -422,7 +378,7 @@ export default function NewYearSticker({ type = 'mochi-kiss', className = 'w-32 
   return (
     <div className={`mx-auto flex items-center justify-center select-none pointer-events-none ${className}`}>
       {IMAGE_STICKER_SRCS[type] && (
-        <AnimatedMochiSticker src={IMAGE_STICKER_SRCS[type]} type={type} />
+        <StaticMochiSticker src={IMAGE_STICKER_SRCS[type]} />
       )}
       {type === 'love-cats' && <LoveCatsSticker />}
       {type === 'sparkle-cat' && <SparkleCatSticker />}

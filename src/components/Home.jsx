@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useMusic } from '../context/MusicContext'
 import { getScreenMotion } from '../utils/motion'
 import { useContent } from '../context/ContentContext'
+import { getIntroVideoSrc } from '../data/newYearDefaults'
 import CountdownPage from '../pages/CountdownPage'
 import Enter from '../pages/Enter'
 import Final from '../pages/Final'
@@ -15,6 +16,7 @@ import Welcome from '../pages/Welcome'
 import HeartExplosionTransition from './HeartExplosionTransition'
 import LoveTransition from './LoveTransition'
 import NewYearGreeting from './NewYearGreeting'
+import NewYearVideoIntro from './NewYearVideoIntro'
 import RomanticShell from './RomanticShell'
 import Wishlist from './Wishlist'
 
@@ -54,7 +56,11 @@ export default function Home() {
   const { requestMusicStart, playMusic } = useMusic()
   const [step, setStep] = useState(() => (isAuthenticated ? 'welcome' : 'enter'))
   const [loginOverlay, setLoginOverlay] = useState(false)
+  const [showVideoIntro, setShowVideoIntro] = useState(false)
   const [showNewYearGreeting, setShowNewYearGreeting] = useState(false)
+  const introVideoSrc = content?.newYear?.enabled !== false
+    ? getIntroVideoSrc(content?.newYear?.introVideo ?? '2027-26')
+    : ''
   const [welcomeFadeDone, setWelcomeFadeDone] = useState(false)
   const [explosionTarget, setExplosionTarget] = useState(null)
   const [pageFadeTick, setPageFadeTick] = useState(0)
@@ -62,7 +68,7 @@ export default function Home() {
   const [showGallery, setShowGallery] = useState(false)
   const pendingStepRef = useRef(null)
 
-  const isTransitioning = loginOverlay || explosionTarget !== null
+  const isTransitioning = loginOverlay || showVideoIntro || explosionTarget !== null
 
   const canGoBack =
     isAuthenticated && Boolean(PREVIOUS_STEP[step]) && !isTransitioning
@@ -106,12 +112,30 @@ export default function Home() {
       return
     }
 
+    // If New Year video intro is enabled, play video FIRST with its own magical SFX,
+    // then transition seamlessly into Welcome + Greeting card + background music!
+    if (introVideoSrc) {
+      login()
+      setStep('welcome')
+      setShowVideoIntro(true)
+      return
+    }
+
     setWelcomeFadeDone(false)
     login()
     requestMusicStart()
     void playMusic()
     setLoginOverlay(true)
-  }, [goTo, login, requestMusicStart, playMusic])
+  }, [goTo, login, requestMusicStart, playMusic, introVideoSrc])
+
+  const handleVideoIntroComplete = useCallback(() => {
+    setShowVideoIntro(false)
+    requestMusicStart()
+    void playMusic()
+    if (content?.newYear?.enabled !== false && !hasSeenNewYear()) {
+      setShowNewYearGreeting(true)
+    }
+  }, [content?.newYear?.enabled, requestMusicStart, playMusic])
 
   const handleLoveCovered = useCallback(() => {
     startTransition(() => {
@@ -174,6 +198,7 @@ export default function Home() {
 
   const showMusic =
     isAuthenticated &&
+    !showVideoIntro &&
     (step !== 'enter' || loginOverlay)
 
   const pageFadeClass = 'screen-fade-in'
@@ -249,6 +274,12 @@ export default function Home() {
           onComplete={handleExplosionComplete}
         />
       ) : null}
+
+      <NewYearVideoIntro
+        isOpen={showVideoIntro}
+        src={introVideoSrc}
+        onComplete={handleVideoIntroComplete}
+      />
 
       <NewYearGreeting
         isOpen={showNewYearGreeting}

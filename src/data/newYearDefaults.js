@@ -1,8 +1,8 @@
 export const NEW_YEAR_STICKERS = [
-  { id: 'mochi-kiss', label: 'قطتين بيبوسوا بعض', kind: 'image', src: '/stickers/mochi-kiss.jpg' },
-  { id: 'mochi-hug', label: 'قطتين بقلب كبير', kind: 'image', src: '/stickers/mochi-hug.jpg' },
-  { id: 'mochi-gift', label: 'قطة في علبة هدية', kind: 'image', src: '/stickers/mochi-gift.jpg' },
-  { id: 'mochi-night', label: 'قطتين مع ألعاب نارية', kind: 'image', src: '/stickers/mochi-night.jpg' },
+  { id: 'mochi-kiss', label: 'قطتين بيبوسوا بعض', kind: 'image', src: '/stickers/mochi-kiss.png' },
+  { id: 'mochi-hug', label: 'قطتين بقلب كبير', kind: 'image', src: '/stickers/mochi-hug.png' },
+  { id: 'mochi-gift', label: 'قطة في علبة هدية', kind: 'image', src: '/stickers/mochi-gift.png' },
+  { id: 'mochi-night', label: 'قطتين مع ألعاب نارية', kind: 'image', src: '/stickers/mochi-night.png' },
   { id: 'love-cats', label: 'قطتين كرتون', kind: 'svg' },
   { id: 'sparkle-cat', label: 'قطة بعيون بتلمع', kind: 'svg' },
   { id: 'party-cat', label: 'قطة الحفلة', kind: 'svg' },
@@ -12,8 +12,19 @@ export const NEW_YEAR_STICKERS = [
   { id: 'none', label: 'بدون استيكر', kind: 'none' },
 ]
 
+export const NEW_YEAR_INTRO_VIDEOS = [
+  { id: '2027-26', label: 'فيديو البيبي سانتا', src: '/2027-26.mp4' },
+  { id: 'none', label: 'بدون فيديو (دخلة القلوب)', src: '' },
+]
+
+export function getIntroVideoSrc(videoId) {
+  const match = NEW_YEAR_INTRO_VIDEOS.find((v) => v.id === videoId)
+  return match?.src || ''
+}
+
 export const DEFAULT_NEW_YEAR = {
   enabled: true,
+  introVideo: '2027-26',
   title: 'كل سنة وإنتِ في قلبي ♥',
   message:
     'سنة عدّت بحلوها ومرّها، وإنتِ أحلى حاجة حصلت فيها… والسنة دي مش عايز منها غير حاجة واحدة: نفضل سوا، ضحكة ورا ضحكة وحكاية متخلصش ♥',
@@ -61,8 +72,10 @@ export function normalizeNewYear(raw) {
     return { ...DEFAULT_NEW_YEAR }
   }
   const validStickerIds = new Set(NEW_YEAR_STICKERS.map((s) => s.id))
+  const validVideoIds = new Set(NEW_YEAR_INTRO_VIDEOS.map((v) => v.id))
   return {
     enabled: raw.enabled !== false,
+    introVideo: validVideoIds.has(raw.introVideo) ? raw.introVideo : DEFAULT_NEW_YEAR.introVideo,
     title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : DEFAULT_NEW_YEAR.title,
     message: typeof raw.message === 'string' && raw.message.trim() ? raw.message : DEFAULT_NEW_YEAR.message,
     buttonText: typeof raw.buttonText === 'string' && raw.buttonText.trim() ? raw.buttonText : DEFAULT_NEW_YEAR.buttonText,
