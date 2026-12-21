@@ -14,7 +14,7 @@ export default function NextButton({
       <button
         type="button"
         onClick={onClick}
-        className="group relative inline-flex items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-rose-400 px-8 py-3.5 text-sm sm:text-base font-extrabold text-white shadow-lg shadow-rose-500/25 ring-2 ring-white/80 transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-rose-500/40 active:scale-95 cursor-pointer"
+        className="group relative inline-flex items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-rose-400 px-8 py-3 text-sm sm:text-base font-bold text-white shadow-lg shadow-rose-500/25 border-0 outline-none transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-rose-500/35 active:scale-95 cursor-pointer"
       >
         <span className="font-display tracking-wide">{textContent}</span>
         <ArrowLeft size={18} className="transition-transform duration-300 group-hover:-translate-x-1" />

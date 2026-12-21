@@ -71,7 +71,7 @@ export default function GalleryLightbox({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="relative w-full max-w-sm md:max-w-md bg-white border border-rose-100/80 rounded-3xl overflow-hidden shadow-2xl flex flex-col pointer-events-auto"
+        className="relative w-fit max-w-[92vw] sm:max-w-[540px] bg-white dark:bg-slate-900 border-0 rounded-3xl overflow-hidden shadow-2xl flex flex-col pointer-events-auto"
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -81,14 +81,14 @@ export default function GalleryLightbox({
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 hover:bg-black/70 text-white shadow-md transition-all active:scale-95 border border-white/20"
+            className="absolute top-3 right-3 z-30 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 hover:bg-black/70 text-white shadow-md transition-all active:scale-95 border-0 outline-none"
             aria-label="إغلاق"
           >
             <X size={16} />
           </button>
 
           {/* Floating Image Counter Badge directly on top of the image */}
-          <span className="absolute top-3 left-3 z-30 px-3 py-1 text-xs font-semibold text-white/95 bg-black/50 rounded-full shadow-md border border-white/20">
+          <span className="absolute top-3 left-3 z-30 px-3 py-1 text-xs font-semibold text-white/95 bg-black/50 rounded-full shadow-md border-0">
             {activeIndex + 1} / {items.length}
           </span>
 
@@ -122,20 +122,20 @@ export default function GalleryLightbox({
                   goNext()
                 }
               }}
-              className="flex w-full flex-col items-center p-0 m-0"
+              className="flex w-fit max-w-full flex-col items-center p-0 m-0"
             >
-              {/* Image Container Edge-to-Edge */}
-              <div className="w-full flex justify-center p-0 m-0 overflow-hidden bg-neutral-100/90">
+              {/* Image Container Edge-to-Edge — zero left/right empty bars */}
+              <div className="flex justify-center p-0 m-0 overflow-hidden bg-transparent leading-none">
                 {(item.image || item.url) ? (
                   <img
                     src={item.image || item.url}
                     alt={item.text || item.description || 'ذكرى'}
-                    className="w-full h-auto max-h-[62dvh] object-contain block p-0 m-0 border-none shadow-none"
+                    className="w-auto h-auto max-w-[92vw] sm:max-w-[540px] max-h-[76dvh] block p-0 m-0 border-0 shadow-none"
                     style={{ objectPosition: item.objectPosition || 'center' }}
                     draggable={false}
                   />
                 ) : (
-                  <div className="flex aspect-square w-full items-center justify-center bg-gradient-to-br from-rose-100 to-pink-100 text-6xl text-rose-300 py-12">
+                  <div className="flex aspect-square w-72 sm:w-80 items-center justify-center bg-gradient-to-br from-rose-100 to-pink-100 text-6xl text-rose-300">
                     ♥
                   </div>
                 )}
@@ -143,16 +143,16 @@ export default function GalleryLightbox({
 
               {/* Caption */}
               {hasCaption && (
-                <div className="w-full text-center px-4 py-4 bg-white flex flex-col items-center">
+                <div className="w-full text-center px-4 py-3.5 bg-white dark:bg-slate-900 flex flex-col items-center">
                   {formattedDate && (
-                    <div className="inline-flex items-center justify-center gap-2 rounded-full border border-pink-200/80 bg-pink-50/90 px-5 py-1.5 text-xs sm:text-sm font-extrabold text-rose-800 shadow-xs mb-2">
+                    <div className="inline-flex items-center justify-center gap-2 rounded-full border-0 bg-pink-50/90 dark:bg-rose-950/60 px-4 py-1 text-xs sm:text-sm font-extrabold text-rose-800 dark:text-rose-200 mb-1.5">
                       <span className="text-pink-500 text-sm">🩷</span>
                       <span className="font-display tracking-wide">{formattedDate}</span>
                       <span className="text-pink-500 text-sm">📅</span>
                     </div>
                   )}
                   {(item.text || item.description)?.trim() && (
-                    <p className="text-sm sm:text-base font-bold leading-relaxed text-rose-900 text-center px-2" dir="rtl">
+                    <p className="text-sm sm:text-base font-bold leading-relaxed text-rose-900 dark:text-rose-100 text-center px-2" dir="rtl">
                       {item.text || item.description}
                     </p>
                   )}

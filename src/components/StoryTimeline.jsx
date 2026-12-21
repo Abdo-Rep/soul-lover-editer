@@ -107,7 +107,7 @@ export function TimelineMemoryCard({ memory, showConnector = true, onImageClick,
   return (
     <>
       <RevealItem as="div" role="listitem" className="w-full max-w-lg mx-auto">
-        <article className="group overflow-hidden rounded-[28px] border border-rose-100/90 dark:border-rose-800/60 bg-white/95 dark:bg-slate-900/95 shadow-xl shadow-rose-900/5 dark:shadow-rose-955/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-rose-300/20 dark:hover:shadow-rose-900/30 text-center w-full flex flex-col justify-between">
+        <article className="group overflow-hidden rounded-[28px] border-0 bg-white/95 dark:bg-slate-900/95 shadow-xl shadow-rose-900/5 dark:shadow-rose-955/30 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-rose-300/20 dark:hover:shadow-rose-900/30 text-center w-full flex flex-col justify-between">
           {hasImage ? (
             <button
               type="button"
