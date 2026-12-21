@@ -14,6 +14,7 @@ import Story from '../pages/Story'
 import Welcome from '../pages/Welcome'
 import HeartExplosionTransition from './HeartExplosionTransition'
 import LoveTransition from './LoveTransition'
+import NewYearGreeting from './NewYearGreeting'
 import RomanticShell from './RomanticShell'
 import Wishlist from './Wishlist'
 
@@ -32,12 +33,28 @@ function shouldSkipLoginIntro() {
   return sessionStorage.getItem(skipIntroKey) === 'true'
 }
 
+function getNewYearSeenKey() {
+  if (typeof window === 'undefined') return 'soulove-ny2027-seen'
+  const parts = window.location.pathname.split('/').filter(Boolean)
+  const slug = parts[0] && parts[0] !== 'soulove-admin' && parts[0] !== 'api' && parts[0] !== 'dashboard' ? parts[0] : ''
+  return slug ? `soulove-ny2027-seen-${slug}` : 'soulove-ny2027-seen'
+}
+
+function hasSeenNewYear() {
+  try {
+    return sessionStorage.getItem(getNewYearSeenKey()) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export default function Home() {
   const { siteNotFound, content } = useContent()
   const { isAuthenticated, login } = useAuth()
   const { requestMusicStart, playMusic } = useMusic()
   const [step, setStep] = useState(() => (isAuthenticated ? 'welcome' : 'enter'))
   const [loginOverlay, setLoginOverlay] = useState(false)
+  const [showNewYearGreeting, setShowNewYearGreeting] = useState(false)
   const [welcomeFadeDone, setWelcomeFadeDone] = useState(false)
   const [explosionTarget, setExplosionTarget] = useState(null)
   const [pageFadeTick, setPageFadeTick] = useState(0)
@@ -107,7 +124,19 @@ export default function Home() {
   const handleLoveComplete = useCallback(() => {
     setLoginOverlay(false)
     setWelcomeFadeDone(false)
-  }, [])
+    if (content?.newYear?.enabled !== false && !hasSeenNewYear()) {
+      setShowNewYearGreeting(true)
+    }
+  }, [content?.newYear?.enabled])
+
+  const handleCloseNewYear = useCallback(() => {
+    try {
+      sessionStorage.setItem(getNewYearSeenKey(), 'true')
+    } catch {}
+    setShowNewYearGreeting(false)
+    requestMusicStart()
+    void playMusic()
+  }, [requestMusicStart, playMusic])
 
   const handleExplosionSwap = useCallback(() => {
     const nextStep = pendingStepRef.current
@@ -220,6 +249,13 @@ export default function Home() {
           onComplete={handleExplosionComplete}
         />
       ) : null}
+
+      <NewYearGreeting
+        isOpen={showNewYearGreeting}
+        config={content?.newYear}
+        primaryColor={content?.appearance?.primaryColor || '#fb7185'}
+        onClose={handleCloseNewYear}
+      />
     </RomanticShell>
   )
 }

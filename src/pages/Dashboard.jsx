@@ -18,9 +18,14 @@ import {
   Mic,
   Clock,
   GripVertical,
+  Check,
+  PartyPopper,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import FeedbackModal from '../components/FeedbackModal'
+import NewYearGreeting from '../components/NewYearGreeting'
+import NewYearSticker from '../components/NewYearStickers'
+import { DEFAULT_NEW_YEAR, NEW_YEAR_PRESETS, NEW_YEAR_STICKERS, normalizeNewYear } from '../data/newYearDefaults'
 import QRCodeModal from '../components/dashboard/QRCodeModal'
 import VoiceRecorder from '../components/dashboard/VoiceRecorder'
 import PWAInstallBanner from '../components/dashboard/PWAInstallBanner'
@@ -41,6 +46,7 @@ import { formatSiteDisplayName } from '../utils/formatSiteName'
 
 const TABS = [
   { id: 'general', label: 'عام', icon: KeyRound },
+  { id: 'newyear', label: 'رأس السنة 2027', icon: PartyPopper },
   { id: 'music', label: 'الموسيقى', icon: Music2 },
   { id: 'login', label: 'صفحة الدخول', icon: Heart },
   { id: 'welcome', label: 'الترحيب', icon: Sparkles },
@@ -601,6 +607,7 @@ export default function Dashboard() {
   })
 
   const [trackModes, setTrackModes] = useState({})
+  const [showNewYearPreview, setShowNewYearPreview] = useState(false)
   const countdownsList = useMemo(() => {
     return (content?.countdowns || []).map((item, idx) => ({
       ...item,
@@ -897,6 +904,172 @@ export default function Dashboard() {
             </div>
           </Section>
         )
+
+      case 'newyear': {
+        const ny = normalizeNewYear(content.newYear)
+        const updateNY = (patch) => {
+          updateRoot((prev) => ({
+            ...prev,
+            newYear: {
+              ...DEFAULT_NEW_YEAR,
+              ...normalizeNewYear(prev?.newYear),
+              ...patch,
+            },
+          }))
+        }
+
+        return (
+          <Section
+            title="تهنئة رأس السنة 2027 ✨"
+            description="بتظهر تلقائي أول ما الزائر يدخل الباسورد صح — بدون تايمر، وبألعاب نارية ذهبية واستيكر متحرك كيوت. تقدر تعدّلها أو تقفلها براحتك."
+          >
+            {/* ON / OFF Toggle + Live Preview Button */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-200/70 bg-gradient-to-l from-amber-50/70 via-rose-50/60 to-white p-4">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ny.enabled}
+                  onClick={() => updateNY({ enabled: !ny.enabled })}
+                  className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer ${
+                    ny.enabled ? 'bg-gradient-to-r from-rose-500 to-amber-500' : 'bg-rose-200'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
+                      ny.enabled ? '-translate-x-7' : '-translate-x-1'
+                    }`}
+                  />
+                </button>
+                <div>
+                  <p className="text-sm font-bold text-rose-900">
+                    {ny.enabled ? 'التهنئة شغالة للزوار ✨' : 'التهنئة متوقفة حالياً'}
+                  </p>
+                  <p className="text-[11px] text-rose-500">
+                    {ny.enabled
+                      ? 'هتظهر مرة واحدة أول ما يدخل الباسورد صح'
+                      : 'فعّلها عشان تفاجئ حبيبك/حبيبتك برأس السنة'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowNewYearPreview(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-rose-400 px-5 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:scale-[1.03] active:scale-95 cursor-pointer"
+              >
+                <PartyPopper size={14} />
+                <span>معاينة التهنئة دلوقتي</span>
+              </button>
+            </div>
+
+            {/* Animated Sticker Picker */}
+            <Field
+              label="اختار الاستيكر المتحرك 😻"
+              hint="قطط جاهزة كيوت + استيكرات كرتون متحركة — كلهم شغالين من غير تحميل تقيل"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pt-1">
+                {NEW_YEAR_STICKERS.map((item) => {
+                  const selected = ny.sticker === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => updateNY({ sticker: item.id })}
+                      className={`relative group flex flex-col items-center justify-between rounded-2xl border-2 p-2.5 transition-all cursor-pointer ${
+                        selected
+                          ? 'border-rose-500 bg-rose-50/90 shadow-md scale-[1.02] ring-2 ring-rose-200'
+                          : 'border-rose-100 bg-white/80 hover:border-rose-200 hover:bg-rose-50/40'
+                      }`}
+                    >
+                      {selected && (
+                        <span className="absolute top-1.5 right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-white shadow-xs">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                      )}
+                      <div className="h-24 w-full flex items-center justify-center">
+                        {item.id === 'none' ? (
+                          <span className="text-xs font-semibold text-rose-300">بدون</span>
+                        ) : (
+                          <NewYearSticker type={item.id} className="w-24 h-24" />
+                        )}
+                      </div>
+                      <span
+                        className={`mt-1.5 text-[11px] font-bold ${
+                          selected ? 'text-rose-800' : 'text-rose-500'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </Field>
+
+            {/* Quick Egyptian Message Presets — Shows Active State Clearly */}
+            <Field
+              label="رسائل مصرية جاهزة (ضغطة واحدة)"
+              hint="اختار الجو اللي يعجبك وعدّل الكلام زي ما تحب"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                {NEW_YEAR_PRESETS.map((preset) => {
+                  const isActivePreset =
+                    ny.title?.trim() === preset.title.trim() &&
+                    ny.message?.trim() === preset.message.trim()
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        updateNY({
+                          title: preset.title,
+                          message: preset.message,
+                          buttonText: preset.buttonText,
+                        })
+                      }
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2.5 text-xs font-bold transition active:scale-95 cursor-pointer ${
+                        isActivePreset
+                          ? 'border-rose-500 bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md ring-2 ring-rose-200'
+                          : 'border-rose-200 bg-white text-rose-700 shadow-xs hover:border-rose-300 hover:bg-rose-50/70'
+                      }`}
+                    >
+                      {isActivePreset && <Check size={13} strokeWidth={3} />}
+                      <span>{preset.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </Field>
+
+            {/* Custom Text Fields */}
+            <Field label="عنوان التهنئة">
+              <TextInput
+                value={ny.title}
+                onChange={(v) => updateNY({ title: v })}
+                placeholder="كل سنة وإنتِ في قلبي ♥"
+              />
+            </Field>
+
+            <Field label="رسالة التهنئة (بالمصري براحتك ♥)">
+              <TextArea
+                value={ny.message}
+                onChange={(v) => updateNY({ message: v })}
+                rows={4}
+                placeholder="اكتب رسالتك الدافية لسنة 2027..."
+              />
+            </Field>
+
+            <Field label="نص زرار الدخول">
+              <TextInput
+                value={ny.buttonText}
+                onChange={(v) => updateNY({ buttonText: v })}
+                placeholder="يلا نبدأ 2027 سوا ♥"
+              />
+            </Field>
+          </Section>
+        )
+      }
 
       case 'music':
         const rawTracks = content.music?.tracks || []
@@ -1523,6 +1696,13 @@ export default function Dashboard() {
           isOpen={showQRModal}
           onClose={() => setShowQRModal(false)}
           slug={window.location.pathname.split('/').filter(Boolean)[0] || 'default'}
+        />
+
+        <NewYearGreeting
+          isOpen={showNewYearPreview}
+          config={content?.newYear}
+          primaryColor={content?.appearance?.primaryColor || '#fb7185'}
+          onClose={() => setShowNewYearPreview(false)}
         />
       </div>
     </div>

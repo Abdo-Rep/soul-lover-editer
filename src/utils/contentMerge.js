@@ -1,4 +1,5 @@
 import { defaultContent } from '../data/defaultContent'
+import { normalizeNewYear } from '../data/newYearDefaults'
 import { normalizeAppearance } from './theme'
 
 
@@ -209,6 +210,7 @@ export function mergeContent(stored) {
     wishlist: ensureUniqueIds(Array.isArray(stored.wishlist) ? stored.wishlist : []),
     countdowns: ensureUniqueIds(Array.isArray(stored.countdowns) ? stored.countdowns : []),
     countdownsNextButton: stored.countdownsNextButton ?? '',
+    newYear: normalizeNewYear(stored.newYear),
   }
 }
 

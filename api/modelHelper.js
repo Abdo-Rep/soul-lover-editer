@@ -29,12 +29,16 @@ export function rowToContent(row, memories = [], galleryItems = [], wishlistItem
   let galleryFinalButton = ''
   let countdownsNextButton = ''
   let appearanceMode = 'light'
+  let newYearConfig = null
 
   if (musicSrc.startsWith('{') || musicSrc.startsWith('[')) {
     try {
       const parsed = JSON.parse(musicSrc)
       if (parsed.appearanceMode) {
         appearanceMode = parsed.appearanceMode
+      }
+      if (parsed.newYear && typeof parsed.newYear === 'object') {
+        newYearConfig = parsed.newYear
       }
       if (parsed.countdowns && Array.isArray(parsed.countdowns)) {
         countdownsList = parsed.countdowns
@@ -166,6 +170,7 @@ export function rowToContent(row, memories = [], galleryItems = [], wishlistItem
       completed: Boolean(w.completed),
     })),
     countdowns: countdownsList,
+    newYear: newYearConfig || { enabled: true },
   }
 }
 
@@ -244,6 +249,7 @@ export async function saveRelationalContent(pool, slug, content) {
     tracks: tracksArr,
     countdowns: countdownsArr,
     appearanceMode: content.appearance?.mode || 'light',
+    newYear: content.newYear || { enabled: true },
     extraButtons: {
       welcomeNextButton: content.welcome?.nextButton,
       storyMemoriesButton: content.story?.memoriesButton,
