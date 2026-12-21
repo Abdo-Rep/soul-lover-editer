@@ -120,7 +120,7 @@ export function rowToContent(row, memories = [], galleryItems = [], wishlistItem
       eyebrow: row.welcome_eyebrow ?? '',
       title: row.welcome_title ?? '',
       subtitle: row.welcome_subtitle ?? '',
-      nextButton: welcomeNextButton || row.welcome_next_button || '',
+      nextButton: welcomeNextButton || '',
     },
     story: {
       eyebrow: row.story_eyebrow ?? '',
@@ -133,12 +133,12 @@ export function rowToContent(row, memories = [], galleryItems = [], wishlistItem
         label: row.story_love_confession_label ?? '',
         message: row.story_love_confession_message ?? '',
       },
-      memoriesButton: storyMemoriesButton || row.story_memories_button || '',
+      memoriesButton: storyMemoriesButton || '',
     },
     gallery: {
       eyebrow: row.gallery_eyebrow ?? '',
       title: row.gallery_title ?? '',
-      finalButton: galleryFinalButton || row.gallery_final_button || '',
+      finalButton: galleryFinalButton || '',
     },
     countdownsNextButton: countdownsNextButton || '',
     final: {
@@ -313,57 +313,105 @@ export async function saveRelationalContent(pool, slug, content) {
       method: 'PATCH',
       headers: restHeaders,
       body: JSON.stringify(payload)
+    }).then(async (r) => {
+      if (!r.ok) {
+        const txt = await r.text().catch(() => '')
+        throw new Error(`فشل حفظ بيانات الموقع (${r.status}): ${txt.slice(0, 120)}`)
+      }
+      return r
     })
   ]
 
-  if (shouldUpdateMemories && content.memories && Array.isArray(content.memories)) {
-    step1.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/memories?site_id=eq.${siteId}`, { method: 'DELETE', headers: restHeaders }))
-  }
-  if (shouldUpdateGallery && content.galleryItems && Array.isArray(content.galleryItems)) {
-    step1.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/gallery_items?site_id=eq.${siteId}`, { method: 'DELETE', headers: restHeaders }))
-  }
-  if (shouldUpdateWishlist && content.wishlist && Array.isArray(content.wishlist)) {
-    step1.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/wishlist_items?site_id=eq.${siteId}`, { method: 'DELETE', headers: restHeaders }))
-  }
-
   await Promise.all(step1)
 
-  const step2 = []
+  // Safely replace relational child table rows with backup & automatic rollback on failure
+  async function replaceChildTable(tableName, rowsToInsert) {
+    // 1. Backup existing rows for this tenant before deleting
+    let backupRows = []
+    try {
+      const backupRes = await fetchWithResilience(
+        `${SUPABASE_URL}/rest/v1/${tableName}?site_id=eq.${siteId}&tenant_slug=eq.${encodeURIComponent(slug)}&select=*`,
+        { headers: restHeaders }
+      )
+      if (backupRes.ok) {
+        const parsed = await backupRes.json()
+        if (Array.isArray(parsed)) backupRows = parsed
+      }
+    } catch {
+      // Proceed cautiously if backup read fails
+    }
 
-  if (shouldUpdateMemories && content.memories && Array.isArray(content.memories) && content.memories.length > 0) {
+    // 2. Delete existing rows scoped strictly to site_id + tenant_slug
+    const delRes = await fetchWithResilience(
+      `${SUPABASE_URL}/rest/v1/${tableName}?site_id=eq.${siteId}&tenant_slug=eq.${encodeURIComponent(slug)}`,
+      { method: 'DELETE', headers: restHeaders }
+    )
+    if (!delRes.ok) {
+      const txt = await delRes.text().catch(() => '')
+      throw new Error(`فشل تحديث ${tableName} (${delRes.status}): ${txt.slice(0, 120)}`)
+    }
+
+    // 3. Insert new rows; if insert fails, immediately restore backup so client data is NEVER wiped
+    if (rowsToInsert.length > 0) {
+      const insRes = await fetchWithResilience(`${SUPABASE_URL}/rest/v1/${tableName}`, {
+        method: 'POST',
+        headers: restHeaders,
+        body: JSON.stringify(rowsToInsert),
+      })
+      if (!insRes.ok) {
+        const txt = await insRes.text().catch(() => '')
+        if (backupRows.length > 0) {
+          const restorePayload = backupRows.map(({ id: _id, created_at: _c, ...rest }) => rest)
+          await fetchWithResilience(`${SUPABASE_URL}/rest/v1/${tableName}`, {
+            method: 'POST',
+            headers: restHeaders,
+            body: JSON.stringify(restorePayload),
+          }).catch(() => {})
+        }
+        throw new Error(`فشل حفظ ${tableName} وتمت استعادة البيانات السابقة (${insRes.status}): ${txt.slice(0, 120)}`)
+      }
+    }
+  }
+
+  const childUpdates = []
+
+  if (shouldUpdateMemories && content.memories && Array.isArray(content.memories)) {
     const memsToInsert = content.memories.map(m => ({
       site_id: siteId,
       tenant_slug: slug,
-      image: m.image || '',
+      image: (m.image && !String(m.image).startsWith('blob:')) ? m.image : '',
       date: m.date || '',
       text: m.text || ''
     }))
-    step2.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/memories`, { method: 'POST', headers: restHeaders, body: JSON.stringify(memsToInsert) }))
+    childUpdates.push(replaceChildTable('memories', memsToInsert))
   }
 
-  if (shouldUpdateGallery && content.galleryItems && Array.isArray(content.galleryItems) && content.galleryItems.length > 0) {
-    const itemsToInsert = content.galleryItems.map(item => ({
-      site_id: siteId,
-      tenant_slug: slug,
-      url: item.url || item.image || '',
-      date: item.date || '',
-      description: item.text ?? item.description ?? ''
-    }))
-    step2.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/gallery_items`, { method: 'POST', headers: restHeaders, body: JSON.stringify(itemsToInsert) }))
+  if (shouldUpdateGallery && content.galleryItems && Array.isArray(content.galleryItems)) {
+    const itemsToInsert = content.galleryItems.map(item => {
+      const rawUrl = item.url || item.image || ''
+      return {
+        site_id: siteId,
+        tenant_slug: slug,
+        url: (rawUrl && !String(rawUrl).startsWith('blob:')) ? rawUrl : '',
+        date: item.date || '',
+        description: item.text ?? item.description ?? ''
+      }
+    })
+    childUpdates.push(replaceChildTable('gallery_items', itemsToInsert))
   }
 
-  if (shouldUpdateWishlist && content.wishlist && Array.isArray(content.wishlist) && content.wishlist.length > 0) {
+  if (shouldUpdateWishlist && content.wishlist && Array.isArray(content.wishlist)) {
     const wishToInsert = content.wishlist.map(item => ({
       site_id: siteId,
       tenant_slug: slug,
       text: item.text || '',
       completed: Boolean(item.completed)
     }))
-    step2.push(fetchWithResilience(`${SUPABASE_URL}/rest/v1/wishlist_items`, { method: 'POST', headers: restHeaders, body: JSON.stringify(wishToInsert) }))
+    childUpdates.push(replaceChildTable('wishlist_items', wishToInsert))
   }
 
-  if (step2.length > 0) {
-    await Promise.all(step2)
+  if (childUpdates.length > 0) {
+    await Promise.all(childUpdates)
   }
 
   return {

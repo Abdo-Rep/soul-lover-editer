@@ -156,6 +156,19 @@ export function heartOpacityBounds(heartOpacity) {
 export const THEME_VARS_CACHE_KEY = 'romantic-site-theme-vars'
 export const THEME_APPEARANCE_CACHE_KEY = 'romantic-site-appearance'
 
+function getSlugForTheme() {
+  if (typeof window === 'undefined') return ''
+  const parts = window.location.pathname.split('/').filter(Boolean)
+  if (parts.length === 0) return ''
+  if (parts[0] === 'soulove-admin' || parts[0] === 'api' || parts[0] === 'dashboard') return ''
+  return parts[0]
+}
+
+function getThemeKey(base) {
+  const slug = getSlugForTheme()
+  return slug ? `${base}-${slug}` : base
+}
+
 function collectThemeVars(palette, hearts, backgroundHeartRgb) {
   const vars = {}
 
@@ -176,15 +189,15 @@ function collectThemeVars(palette, hearts, backgroundHeartRgb) {
 function writeThemeCache(appearance, vars) {
   if (typeof localStorage === 'undefined') return
   try {
-    localStorage.setItem(THEME_VARS_CACHE_KEY, JSON.stringify(vars))
-    localStorage.setItem(THEME_APPEARANCE_CACHE_KEY, JSON.stringify(appearance))
+    localStorage.setItem(getThemeKey(THEME_VARS_CACHE_KEY), JSON.stringify(vars))
+    localStorage.setItem(getThemeKey(THEME_APPEARANCE_CACHE_KEY), JSON.stringify(appearance))
   } catch {}
 }
 
 export function readCachedAppearance() {
   if (typeof localStorage === 'undefined') return null
   try {
-    const raw = localStorage.getItem(THEME_APPEARANCE_CACHE_KEY)
+    const raw = localStorage.getItem(getThemeKey(THEME_APPEARANCE_CACHE_KEY))
     return raw ? JSON.parse(raw) : null
   } catch { return null }
 }
@@ -192,8 +205,8 @@ export function readCachedAppearance() {
 export function applyCachedSiteTheme() {
   if (typeof localStorage === 'undefined') return false
   try {
-    const rawVars = localStorage.getItem(THEME_VARS_CACHE_KEY)
-    const rawApp = localStorage.getItem(THEME_APPEARANCE_CACHE_KEY)
+    const rawVars = localStorage.getItem(getThemeKey(THEME_VARS_CACHE_KEY))
+    const rawApp = localStorage.getItem(getThemeKey(THEME_APPEARANCE_CACHE_KEY))
     if (!rawVars || !rawApp) return false
     const vars = JSON.parse(rawVars)
     const appearance = JSON.parse(rawApp)

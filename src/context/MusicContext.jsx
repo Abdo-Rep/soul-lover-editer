@@ -7,10 +7,17 @@ import { useContent } from './ContentContext'
 const MUSIC_KEY = config.music.storageKey
 const PENDING_KEY = config.music.pendingStartKey
 
+function getScopedMusicKey(baseKey) {
+  if (typeof window === 'undefined') return baseKey
+  const parts = window.location.pathname.split('/').filter(Boolean)
+  const slug = parts[0] && parts[0] !== 'soulove-admin' && parts[0] !== 'api' && parts[0] !== 'dashboard' ? parts[0] : ''
+  return slug ? `${baseKey}-${slug}` : baseKey
+}
+
 const MusicContext = createContext(null)
 
 function readMusicPreference() {
-  const stored = sessionStorage.getItem(MUSIC_KEY)
+  const stored = sessionStorage.getItem(getScopedMusicKey(MUSIC_KEY))
   return stored === null ? null : stored === 'true'
 }
 
@@ -140,17 +147,21 @@ export function MusicProvider({ children }) {
         }
         audio.addEventListener('canplay', onCanPlay)
         // Fallback: try playing after 3 seconds even if canplay didn't fire
-        setTimeout(() => {
+        const fallbackTimer = setTimeout(() => {
           switchingRef.current = false
-          if (isPlaying && audio.paused) {
+          if (audio.paused) {
             audio.play().catch(() => {})
           }
         }, 3000)
+        return () => {
+          audio.removeEventListener('canplay', onCanPlay)
+          clearTimeout(fallbackTimer)
+        }
       } else {
         switchingRef.current = false
       }
     }
-  }, [activeMusicSrc, isPlaying, currentTrack?.duration])
+  }, [activeMusicSrc, isPlaying, currentTrack?.duration, isSuperAdminRoute, siteNotFound, content])
 
   const primeAudio = useCallback(() => {
     const audio = audioRef.current
@@ -158,14 +169,14 @@ export function MusicProvider({ children }) {
     if (content?.music?.volume !== undefined) {
       audio.volume = content.music.volume
     }
-    sessionStorage.setItem(PENDING_KEY, 'true')
-    sessionStorage.setItem(MUSIC_KEY, 'true')
+    sessionStorage.setItem(getScopedMusicKey(PENDING_KEY), 'true')
+    sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), 'true')
     setIsPlaying(true)
     audio.play().catch(() => {})
   }, [activeMusicSrc, content?.music?.volume])
 
   const persistPreference = useCallback((playing) => {
-    sessionStorage.setItem(MUSIC_KEY, String(playing))
+    sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), String(playing))
     setIsPlaying(playing)
   }, [])
 
@@ -187,12 +198,22 @@ export function MusicProvider({ children }) {
         audio.src = activeMusicSrc
         audio.load()
         await new Promise((resolve, reject) => {
-          const onReady = () => { audio.removeEventListener('error', onErr); resolve() }
-          const onErr = () => { audio.removeEventListener('canplay', onReady); reject(new Error('load failed')) }
+          let timeoutId = null
+          const onReady = () => {
+            if (timeoutId) clearTimeout(timeoutId)
+            audio.removeEventListener('error', onErr)
+            audio.removeEventListener('canplay', onReady)
+            resolve()
+          }
+          const onErr = () => {
+            if (timeoutId) clearTimeout(timeoutId)
+            audio.removeEventListener('canplay', onReady)
+            audio.removeEventListener('error', onErr)
+            reject(new Error('load failed'))
+          }
           audio.addEventListener('canplay', onReady, { once: true })
           audio.addEventListener('error', onErr, { once: true })
-          // Timeout after 10 seconds
-          setTimeout(() => { onReady() }, 10000)
+          timeoutId = setTimeout(onReady, 10000)
         })
         await audio.play()
         persistPreference(true)
@@ -223,7 +244,7 @@ export function MusicProvider({ children }) {
     if (tracks.length <= 1) return
     setCurrentTrackIndex((prev) => (prev + 1) % tracks.length)
     setIsPlaying(true)
-    sessionStorage.setItem(MUSIC_KEY, 'true')
+    sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), 'true')
   }, [tracks.length])
 
   const prevTrack = useCallback(() => {
@@ -239,7 +260,7 @@ export function MusicProvider({ children }) {
     }
     setCurrentTrackIndex((prev) => (prev - 1 + tracks.length) % tracks.length)
     setIsPlaying(true)
-    sessionStorage.setItem(MUSIC_KEY, 'true')
+    sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), 'true')
   }, [tracks.length, isPlaying, playMusic])
 
   // 2️⃣ Instant playback & smooth duration sync (Zero delay)
@@ -265,8 +286,6 @@ export function MusicProvider({ children }) {
           setDuration(audio.duration)
         } else if (currentTrack?.duration) {
           setDuration(Number(currentTrack.duration))
-        } else if (audio.currentTime > 0) {
-          setDuration(audio.currentTime)
         }
       }
     }
@@ -285,7 +304,7 @@ export function MusicProvider({ children }) {
         nextTrack()
       } else {
         setIsPlaying(false)
-        sessionStorage.setItem(MUSIC_KEY, 'false')
+        sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), 'false')
       }
     }
 
@@ -313,7 +332,7 @@ export function MusicProvider({ children }) {
       audio.removeEventListener('ended', onEnded)
       audio.removeEventListener('error', onError)
     }
-  }, [activeMusicSrc, tracks.length, nextTrack, currentTrack?.duration])
+  }, [activeMusicSrc, tracks.length, nextTrack, currentTrack?.duration, isPlaying, isSuperAdminRoute])
 
   const isSeekingRef = useRef(false)
   const seekTo = useCallback(
@@ -337,20 +356,20 @@ export function MusicProvider({ children }) {
 
 
   const requestMusicStart = useCallback(() => {
-    sessionStorage.setItem(PENDING_KEY, 'true')
-    sessionStorage.setItem(MUSIC_KEY, 'true')
+    sessionStorage.setItem(getScopedMusicKey(PENDING_KEY), 'true')
+    sessionStorage.setItem(getScopedMusicKey(MUSIC_KEY), 'true')
     setIsPlaying(true)
   }, [])
 
   const tryWelcomeMusicStart = useCallback(async () => {
     const shouldStartFromLogin =
-      sessionStorage.getItem(PENDING_KEY) === 'true'
+      sessionStorage.getItem(getScopedMusicKey(PENDING_KEY)) === 'true'
     const prefersPlaying = readMusicPreference() === true
 
     if (!shouldStartFromLogin && !prefersPlaying) return
 
     if (shouldStartFromLogin) {
-      sessionStorage.removeItem(PENDING_KEY)
+      sessionStorage.removeItem(getScopedMusicKey(PENDING_KEY))
     }
 
     await playMusic()

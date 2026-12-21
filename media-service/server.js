@@ -5,13 +5,9 @@ import jwt from 'jsonwebtoken'
 import multer from 'multer'
 import fs from 'fs'
 import path from 'path'
-import { fileURLToPath } from 'url'
 import { Readable } from 'stream'
 
 dotenv.config()
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
 
 const PORT = process.env.PORT || 4000
 const JWT_SECRET = process.env.JWT_SECRET || 'soulove-jwt-secret-key-2026'
@@ -91,10 +87,6 @@ const upload = multer({
     const isImage = file.mimetype.startsWith('image/') || file.originalname.match(/\.(jpg|jpeg|png|webp|gif|svg)$/i)
     const isAudio = file.mimetype.startsWith('audio/') || file.originalname.match(/\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i)
 
-    if (isAudio && file.size > 7 * 1024 * 1024) {
-      return cb(new Error('حجم ملف الأغنية يفضل ألا يتجاوز 7 ميجابايت (الحد الأقصى 7 MB)'))
-    }
-
     if (!isImage && !isAudio) {
       return cb(new Error('نوع الملف غير مدعوم (صور أو صوتيات فقط)'))
     }
@@ -157,19 +149,28 @@ app.post('/api/delete', authenticateAdminToken, (req, res) => {
       return res.status(400).json({ error: 'invalid_path_structure' })
     }
 
-    const category = pathParts[0]
-    const fileSlug = pathParts[1]
-    const filename = pathParts.slice(2).join('/')
+    const category = String(pathParts[0] || '').toLowerCase().replace(/[^a-z0-9_-]/g, '')
+    const fileSlug = String(pathParts[1] || '').toLowerCase().replace(/[^a-z0-9_-]/g, '')
+    const filename = path.basename(pathParts.slice(2).join('/'))
 
-    if (fileSlug.toLowerCase() !== slug.toLowerCase()) {
+    if (!category || !fileSlug || !filename) {
+      return res.status(400).json({ error: 'invalid_path_structure' })
+    }
+
+    if (fileSlug !== slug.toLowerCase()) {
       return res.status(403).json({ error: 'unauthorized_file_deletion' })
     }
 
-    if (!filename || filename.includes('..')) {
+    if (filename.includes('..') || filename.includes('\0')) {
       return res.status(400).json({ error: 'invalid_path_traversal' })
     }
 
-    const absolutePath = path.join(UPLOADS_ROOT, category, fileSlug, filename)
+    const uploadsResolved = path.resolve(UPLOADS_ROOT)
+    const absolutePath = path.resolve(uploadsResolved, category, fileSlug, filename)
+
+    if (!absolutePath.startsWith(uploadsResolved + path.sep)) {
+      return res.status(400).json({ error: 'invalid_path_traversal' })
+    }
 
     if (fs.existsSync(absolutePath)) {
       fs.unlinkSync(absolutePath)
@@ -179,25 +180,41 @@ app.post('/api/delete', authenticateAdminToken, (req, res) => {
     return res.status(200).json({ success: true, message: 'file_not_found_or_already_deleted' })
   } catch (err) {
     console.error('Delete Asset Error:', err)
+    return res.status(500).json({ error: 'delete_failed' })
   }
 })
 
 // 6. Supabase Secure Media Proxy Endpoint (Bypasses Vercel's 4.5MB Payload limit and provides range requests over HTTPS)
+const ALLOWED_BUCKETS = new Set(['site-media', 'romantic-old-version'])
+
 app.get('/supabase/:bucket/*', async (req, res) => {
   const bucket = req.params.bucket
-  const remainingPath = req.params[0]
+  const remainingPath = req.params[0] || ''
+
+  if (!ALLOWED_BUCKETS.has(bucket) || !remainingPath || remainingPath.includes('..') || remainingPath.includes('\\') || remainingPath.includes('\0')) {
+    return res.status(400).json({ error: 'invalid_media_path' })
+  }
+
   const targetUrl = `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${remainingPath}`
 
   try {
-    const response = await fetch(targetUrl)
-    if (!response.ok) {
+    const upstreamHeaders = {}
+    if (req.headers.range) {
+      upstreamHeaders.range = req.headers.range
+    }
+
+    const response = await fetch(targetUrl, { headers: upstreamHeaders })
+    if (!response.ok && response.status !== 206) {
       return res.status(response.status).end()
     }
 
+    res.status(response.status)
     res.setHeader('Content-Type', response.headers.get('Content-Type') || 'application/octet-stream')
     const length = response.headers.get('Content-Length')
     if (length) res.setHeader('Content-Length', length)
-    res.setHeader('Accept-Ranges', 'bytes')
+    const contentRange = response.headers.get('Content-Range')
+    if (contentRange) res.setHeader('Content-Range', contentRange)
+    res.setHeader('Accept-Ranges', response.headers.get('Accept-Ranges') || 'bytes')
 
     const body = Readable.fromWeb(response.body)
     body.pipe(res)

@@ -34,9 +34,14 @@ function apiPlugin() {
 
         req.query = Object.fromEntries(url.searchParams)
 
-        // Serve /uploads/* static files directly with correct MIME types
+        // Serve /uploads/* static files directly with correct MIME types (safe path resolution)
         if (url.pathname.startsWith('/uploads/')) {
-          const filePath = path.join(process.cwd(), 'public', url.pathname)
+          const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads')
+          const filePath = path.resolve(process.cwd(), 'public', '.' + decodeURIComponent(url.pathname))
+          if (!filePath.startsWith(uploadsRoot + path.sep)) {
+            res.statusCode = 400
+            return res.end('Invalid path')
+          }
           if (fs.existsSync(filePath)) {
             const ext = path.extname(filePath).toLowerCase()
             let mime = 'image/jpeg'
@@ -55,8 +60,14 @@ function apiPlugin() {
         // Handle /api/media proxy for local dev (mirrors Vercel proxy)
         if (url.pathname === '/api/media' && req.method === 'GET') {
           const mediaPath = url.searchParams.get('path')
-          if (!mediaPath) {
-            return res.status(400).json({ error: 'Missing path' })
+          let decodedMediaPath = ''
+          try {
+            decodedMediaPath = mediaPath ? decodeURIComponent(mediaPath) : ''
+          } catch {
+            return res.status(400).json({ error: 'Invalid path' })
+          }
+          if (!decodedMediaPath || decodedMediaPath.includes('..') || decodedMediaPath.includes('\\') || decodedMediaPath.includes('\0') || decodedMediaPath.startsWith('/')) {
+            return res.status(400).json({ error: 'Invalid or missing path' })
           }
           const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'http://31.220.93.65:8000'
           const targetUrl = `${SUPABASE_URL}/storage/v1/object/public/site-media/${mediaPath}`
@@ -240,10 +251,11 @@ function apiPlugin() {
               }).catch(() => {})
             }
           }
-          // Also delete local file if it's a local /uploads/ path
+          // Also delete local file if it's a local /uploads/ path (safe boundary check)
           if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('/uploads/')) {
-            const localPath = path.join(process.cwd(), 'public', fileUrl)
-            if (fs.existsSync(localPath)) {
+            const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads')
+            const localPath = path.resolve(process.cwd(), 'public', '.' + fileUrl)
+            if (localPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(localPath)) {
               fs.unlink(localPath, () => {})
             }
           }

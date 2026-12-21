@@ -361,30 +361,32 @@ export async function uploadAsset(file, category = 'gallery', slug = '') {
   }
 
   const token = activeSlug ? getAdminTokenForSync(activeSlug) : ''
-  const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_5P_VM3IgahU8L9piC6RKWq_cgCBwlgW'
-  const ext = file.name ? file.name.substring(file.name.lastIndexOf('.')).toLowerCase() : (isAudio ? '.mp3' : '.jpg')
-  const filename = `${category}-${Date.now()}${ext}`
-  const objectPath = `${activeSlug}/${category}/${filename}`
 
-  // 1. Direct Edge Proxy upload (streams directly to Supabase Storage, bypassing Vercel serverless body limit)
-  try {
-    const proxyUrl = `/storage-proxy/site-media/${objectPath}`
-    const proxyRes = await fetch(proxyUrl, {
-      method: 'POST',
-      headers: {
-        apikey: ANON_KEY,
-        Authorization: `Bearer ${ANON_KEY}`,
-        'Content-Type': file.type || 'application/octet-stream',
-        'x-upsert': 'true',
-      },
-      body: file,
-    })
+  // 1. Optional Edge Proxy upload (only when explicitly enabled in deployment)
+  if (import.meta.env.VITE_USE_STORAGE_PROXY === 'true') {
+    const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+    const ext = file.name ? file.name.substring(file.name.lastIndexOf('.')).toLowerCase() : (isAudio ? '.mp3' : '.jpg')
+    const filename = `${category}-${Date.now()}${ext}`
+    const objectPath = `${activeSlug}/${category}/${filename}`
+    try {
+      const proxyUrl = `/storage-proxy/site-media/${objectPath}`
+      const proxyRes = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: {
+          apikey: ANON_KEY,
+          Authorization: `Bearer ${ANON_KEY}`,
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'true',
+        },
+        body: file,
+      })
 
-    if (proxyRes.ok) {
-      return `/api/storage/site-media/${objectPath}`
+      if (proxyRes.ok) {
+        return `/api/storage/site-media/${objectPath}`
+      }
+    } catch (e) {
+      console.warn('Storage proxy upload failed, falling back to api/upload:', e)
     }
-  } catch (e) {
-    console.warn('Storage proxy upload failed, falling back to api/upload:', e)
   }
 
   // 2. Standard upload fallback via /api/upload

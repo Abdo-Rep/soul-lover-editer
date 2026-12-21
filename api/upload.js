@@ -1,4 +1,5 @@
 import path from 'path'
+import jwt from 'jsonwebtoken'
 
 export const config = {
   api: {
@@ -6,9 +7,16 @@ export const config = {
   },
 }
 
+const JWT_SECRET = process.env.JWT_SECRET || 'soulove-super-secret-jwt-2026'
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
 const SECRET_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const JWT_TOKEN = process.env.SERVICE_ROLE_JWT || ''
+
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024 // 15MB
+const ALLOWED_EXTENSIONS = new Set([
+  '.webp', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.avif', '.bmp', '.heic', '.heif', '.ico', '.tiff', '.tif',
+  '.mp3', '.mpga', '.wav', '.ogg', '.opus', '.m4a', '.aac', '.webm', '.3gp', '.flac',
+])
 
 const storageHeaders = {
   apikey: SECRET_KEY,
@@ -69,11 +77,38 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' })
 
   const category = (req.query.category || req.headers['x-category'] || 'gallery').replace(/[^a-z0-9_-]/gi, '')
-  const slug = (req.query.slug || req.headers['x-slug'] || 'default').replace(/[^a-z0-9_-]/gi, '')
+  const slug = (req.query.slug || req.headers['x-slug'] || '').replace(/[^a-z0-9_-]/gi, '')
+
+  if (!slug) {
+    return res.status(400).json({ error: 'معرف الموقع مطلوب' })
+  }
+
+  // Enforce JWT tenant isolation for uploads
+  const authHeader = req.headers.authorization || ''
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+  let authorized = false
+  if (token) {
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET)
+      if (decoded && (decoded.role === 'super_admin' || decoded.slug === slug)) {
+        authorized = true
+      }
+    } catch {
+      authorized = false
+    }
+  }
+  if (!authorized) {
+    return res.status(401).json({ error: 'غير مصرح برفع الملفات — يرجى إعادة تسجيل الدخول' })
+  }
 
   try {
     const chunks = []
+    let totalBytes = 0
     for await (const chunk of req) {
+      totalBytes += chunk.length
+      if (totalBytes > MAX_UPLOAD_BYTES) {
+        return res.status(413).json({ error: 'حجم الملف يتجاوز الحد المسموح (15 ميجابايت)' })
+      }
       chunks.push(chunk)
     }
     const buffer = Buffer.concat(chunks)
@@ -125,15 +160,17 @@ export default async function handler(req, res) {
       }
     }
 
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      return res.status(400).json({ error: 'نوع الملف غير مدعوم (صور أو صوتيات فقط)' })
+    }
+
     const mime = getMime(ext)
     const timestamp = Date.now()
     const filename = `${category}-${timestamp}${ext}`
     const objectPath = `${slug}/${category}/${filename}`
     const uploadUrl = `${SUPABASE_URL}/storage/v1/object/site-media/${objectPath}`
 
-    await ensureBucket()
-
-    const uploadRes = await fetch(uploadUrl, {
+    let uploadRes = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
         ...storageHeaders,
@@ -142,6 +179,20 @@ export default async function handler(req, res) {
       },
       body: fileData,
     })
+
+    // Only attempt bucket creation if storage reported missing bucket
+    if (!uploadRes.ok && (uploadRes.status === 404 || uploadRes.status === 400)) {
+      await ensureBucket()
+      uploadRes = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          ...storageHeaders,
+          'Content-Type': mime,
+          'x-upsert': 'true',
+        },
+        body: fileData,
+      })
+    }
 
     if (uploadRes.ok) {
       const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/site-media/${objectPath}`

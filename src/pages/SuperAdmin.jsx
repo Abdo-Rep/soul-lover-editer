@@ -171,6 +171,10 @@ export default function SuperAdmin() {
   const [isBackgroundSyncing, setIsBackgroundSyncing] = useState(false)
   const [fetchError, setFetchError] = useState('')
   const retryTimerRef = useRef(null)
+  const sitesCountRef = useRef(sites.length)
+  useEffect(() => {
+    sitesCountRef.current = sites.length
+  }, [sites.length])
 
   // Modal State
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -199,10 +203,10 @@ export default function SuperAdmin() {
     setTimeout(() => setCopiedKey(''), 2000)
   }
 
-  const fetchSites = useCallback(async (authToken, adminEmail, isBackground = false, retryCount = 0) => {
+  const fetchSites = useCallback(async (authToken, isBackground = false, retryCount = 0) => {
     if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
 
-    if (!isBackground && sites.length === 0) {
+    if (!isBackground && sitesCountRef.current === 0) {
       setIsLoading(true)
     } else {
       setIsBackgroundSyncing(true)
@@ -212,7 +216,6 @@ export default function SuperAdmin() {
       const res = await fetch(`/api/super-admin`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
-          'X-Admin-Email': adminEmail,
         },
         signal: AbortSignal.timeout(25000),
       })
@@ -222,7 +225,7 @@ export default function SuperAdmin() {
           localStorage.removeItem('super_admin_token')
           sessionStorage.removeItem('cached_super_admin_sites')
           setToken('')
-          setAuthError('بيانات الدخول غير صحيحة أو غير مسجلة بقاعدة البيانات')
+          setAuthError('انتهت الجلسة أو بيانات الدخول غير صحيحة — يرجى تسجيل الدخول مجدداً')
           return
         }
         const errJson = await res.json().catch(() => ({}))
@@ -241,16 +244,16 @@ export default function SuperAdmin() {
       if (retryCount < 3) {
         const nextDelay = (retryCount + 1) * 3000
         retryTimerRef.current = setTimeout(() => {
-          fetchSites(authToken, adminEmail, true, retryCount + 1)
+          fetchSites(authToken, true, retryCount + 1)
         }, nextDelay)
-      } else if (sites.length === 0) {
+      } else if (sitesCountRef.current === 0) {
         setFetchError(err.message === 'signal timed out' ? 'استغرق الاتصال وقتاً أطول من المتوقع، جاري إعادة المحاولة تلقائياً...' : (err.message || 'تعذّر الاتصال بخادم قاعدة البيانات'))
       }
     } finally {
       setIsLoading(false)
       setIsBackgroundSyncing(false)
     }
-  }, [sites.length])
+  }, [])
 
   useEffect(() => {
     document.title = 'Soulove'
@@ -258,12 +261,12 @@ export default function SuperAdmin() {
 
   useEffect(() => {
     if (token) {
-      fetchSites(token, email, sites.length > 0)
+      fetchSites(token, sitesCountRef.current > 0)
       
       // Auto-sync in the background every 45 seconds
       const interval = setInterval(() => {
         if (token && document.visibilityState === 'visible') {
-          fetchSites(token, email, true)
+          fetchSites(token, true)
         }
       }, 45000)
 
@@ -272,7 +275,7 @@ export default function SuperAdmin() {
         if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
       }
     }
-  }, [token, email, fetchSites])
+  }, [token, fetchSites])
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -287,19 +290,29 @@ export default function SuperAdmin() {
 
     try {
       const res = await fetch(`/api/super-admin`, {
+        method: 'POST',
         headers: {
-          Authorization: `Bearer ${cleanPass}`,
-          'X-Admin-Email': cleanMail,
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          action: 'login',
+          email: cleanMail,
+          password: cleanPass,
+        }),
         signal: AbortSignal.timeout(15000),
       })
       if (res.ok) {
         const data = await res.json()
-        localStorage.setItem('super_admin_email', cleanMail)
-        localStorage.setItem('super_admin_token', cleanPass)
-        setSites(data.sites || [])
-        setToken(cleanPass)
+        if (!data.token) {
+          setAuthError('تعذّر إنشاء جلسة آمنة، يرجى المحاولة مرة أخرى')
+          return
+        }
+        // Store signed JWT ONLY — never store plaintext Super Admin password
+        localStorage.setItem('super_admin_email', data.email || cleanMail)
+        localStorage.setItem('super_admin_token', data.token)
+        setToken(data.token)
         setInputPassword('')
+        fetchSites(data.token, false)
       } else {
         setAuthError('بيانات الدخول غير صحيحة أو غير مسجلة')
       }
@@ -349,7 +362,7 @@ export default function SuperAdmin() {
       setNewSlug('')
       setNewSitePass('love')
       setNewAdminPass('love')
-      fetchSites(token, email)
+      fetchSites(token)
     } catch (err) {
       setCreateError(err.message)
     } finally {
@@ -380,7 +393,7 @@ export default function SuperAdmin() {
         body: JSON.stringify({ slug, isActive: newStatus }),
       })
       if (res.ok) {
-        fetchSites(token, email)
+        fetchSites(token)
       } else {
         setFetchError('فشل تعديل حالة الموقع')
       }
@@ -435,7 +448,7 @@ export default function SuperAdmin() {
       })
       if (res.ok) {
         setDeleteTargetSlug(null)
-        fetchSites(token, email, true)
+        fetchSites(token, true)
       } else {
         const errData = await res.json().catch(() => ({}))
         throw new Error(errData.error || 'فشل حذف الموقع من الخادم')

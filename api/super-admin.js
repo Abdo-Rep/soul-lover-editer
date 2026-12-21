@@ -2,8 +2,11 @@ import dotenv from 'dotenv'
 dotenv.config()
 
 import bcrypt from 'bcryptjs'
+import jwt from 'jsonwebtoken'
 import { encrypt, decrypt } from './cryptoHelper.js'
 import { fetchWithResilience, sanitizeDatabaseError } from './fetchHelper.js'
+
+const JWT_SECRET = process.env.JWT_SECRET || 'soulove-super-secret-jwt-2026'
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
 const SECRET_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
@@ -104,31 +107,22 @@ export default async function handler(req, res) {
     return res.status(200).end()
   }
 
-  // 1. Authenticate Super Admin against env / Vercel or Supabase REST super_admins
-  const authHeader = req.headers.authorization || ''
-  let token = authHeader.replace(/^Bearer\s+/i, '').trim() || req.query.token
-  let email = (req.headers['x-admin-email'] || req.headers['X-Admin-Email'] || req.query.email || '').trim()
+  // 0. Dedicated Super Admin Login -> issues a signed JWT (never stores plaintext password on client)
+  if (req.method === 'POST' && req.body?.action === 'login') {
+    const cleanEmail = String(req.body.email || '').toLowerCase().trim()
+    const cleanPassword = String(req.body.password || '').trim()
 
-  if (token && token.includes(':')) {
-    const parts = token.split(':')
-    email = parts[0]
-    token = parts[1]
-  }
+    if (!cleanEmail || !cleanPassword) {
+      return res.status(400).json({ error: 'email_and_password_required' })
+    }
 
-  let isAuthorized = false
+    const SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || '').toLowerCase().trim()
+    const SUPER_ADMIN_PASSWORD = (process.env.SUPER_ADMIN_PASSWORD || '').trim()
 
-  const SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || '').toLowerCase().trim()
-  const SUPER_ADMIN_PASSWORD = (process.env.SUPER_ADMIN_PASSWORD || '').trim()
-
-  if (email && token) {
-    const cleanEmail = email.toLowerCase().trim()
-    const cleanToken = String(token).trim()
-
-    // 1. Direct check exclusively from environment variables (.env / Vercel)
-    if (SUPER_ADMIN_EMAIL && SUPER_ADMIN_PASSWORD && cleanEmail === SUPER_ADMIN_EMAIL && cleanToken === SUPER_ADMIN_PASSWORD) {
-      isAuthorized = true
+    let validLogin = false
+    if (SUPER_ADMIN_EMAIL && SUPER_ADMIN_PASSWORD && cleanEmail === SUPER_ADMIN_EMAIL && cleanPassword === SUPER_ADMIN_PASSWORD) {
+      validLogin = true
     } else {
-      // 2. Database check from super_admins table
       try {
         const r = await fetchWithResilience(
           `${SUPABASE_URL}/rest/v1/super_admins?email=eq.${encodeURIComponent(cleanEmail)}`,
@@ -136,17 +130,46 @@ export default async function handler(req, res) {
         )
         if (r.ok) {
           const rows = await r.json()
-          if (Array.isArray(rows) && rows.length > 0) {
-            const hash = rows[0].password_hash
-            const match = await bcrypt.compare(cleanToken, hash)
-            if (match) {
-              isAuthorized = true
-            }
+          if (Array.isArray(rows) && rows.length > 0 && rows[0].password_hash) {
+            validLogin = await bcrypt.compare(cleanPassword, rows[0].password_hash)
           }
         }
       } catch (e) {
         console.error('Super Admin REST auth check error:', e)
       }
+    }
+
+    if (!validLogin) {
+      return res.status(401).json({ error: 'unauthorized_super_admin' })
+    }
+
+    const signedToken = jwt.sign(
+      { role: 'super_admin', email: cleanEmail },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    )
+
+    return res.status(200).json({
+      success: true,
+      token: signedToken,
+      email: cleanEmail,
+    })
+  }
+
+  // 1. Authenticate Super Admin strictly via signed JWT in Authorization header (no URL query tokens)
+  const authHeader = req.headers.authorization || ''
+  const bearerToken = authHeader.replace(/^Bearer\s+/i, '').trim()
+
+  let isAuthorized = false
+
+  if (bearerToken) {
+    try {
+      const decoded = jwt.verify(bearerToken, JWT_SECRET)
+      if (decoded && decoded.role === 'super_admin' && decoded.email) {
+        isAuthorized = true
+      }
+    } catch {
+      isAuthorized = false
     }
   }
 
@@ -209,15 +232,17 @@ export default async function handler(req, res) {
       }
 
       // Check if site already exists
-      const checkRes = await fetch(
+      const checkRes = await fetchWithResilience(
         `${SUPABASE_URL}/rest/v1/sites?slug=eq.${encodeURIComponent(cleanSlug)}&select=slug`,
         { headers: restHeaders }
       )
-      if (checkRes.ok) {
-        const checkRows = await checkRes.json()
-        if (Array.isArray(checkRows) && checkRows.length > 0) {
-          return res.status(409).json({ error: 'slug_already_exists' })
-        }
+      if (!checkRes.ok) {
+        const errText = await checkRes.text().catch(() => '')
+        throw new Error(`تعذّر التحقق من توفر الرابط: ${errText}`)
+      }
+      const checkRows = await checkRes.json()
+      if (Array.isArray(checkRows) && checkRows.length > 0) {
+        return res.status(409).json({ error: 'slug_already_exists' })
       }
 
       const cleanVisitorPass = String(sitePassword).trim().replace(/[\u0600-\u06FF\s]/g, '')
@@ -323,17 +348,26 @@ export default async function handler(req, res) {
       if (isActive !== undefined) updateData.is_active = Boolean(isActive)
       if (language !== undefined) updateData.language = String(language)
 
-      await fetchWithResilience(`${SUPABASE_URL}/rest/v1/sites?slug=eq.${encodeURIComponent(slug)}`, {
+      if (Object.keys(updateData).length === 0) {
+        return res.status(400).json({ error: 'no_fields_to_update' })
+      }
+
+      const patchRes = await fetchWithResilience(`${SUPABASE_URL}/rest/v1/sites?slug=eq.${encodeURIComponent(slug)}`, {
         method: 'PATCH',
         headers: restHeaders,
         body: JSON.stringify(updateData),
       })
 
+      if (!patchRes.ok) {
+        const errText = await patchRes.text().catch(() => '')
+        throw new Error(`فشل تحديث حالة الموقع: ${errText}`)
+      }
+
       return res.status(200).json({ success: true })
     }
 
     if (req.method === 'DELETE') {
-      const { slug } = req.query || req.body || {}
+      const slug = req.query?.slug || req.body?.slug
       if (!slug) {
         return res.status(400).json({ error: 'slug_required' })
       }

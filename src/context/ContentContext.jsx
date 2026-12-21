@@ -52,7 +52,13 @@ function resolveMusicSrc(content) {
   const src = String(content.music.src).trim()
   if (!src) return ''
 
-  if (src.startsWith('http') || src.startsWith('/uploads/') || src.startsWith('data:')) {
+  if (
+    src.startsWith('http') ||
+    src.startsWith('/uploads/') ||
+    src.startsWith('/api/media') ||
+    src.startsWith('/api/storage') ||
+    src.startsWith('data:')
+  ) {
     return src
   }
 
@@ -263,11 +269,11 @@ export function ContentProvider({ children }) {
       setSyncStatus('error')
       setSyncError(error.message || 'تعذّر تحميل المحتوى')
 
-      // Do NOT set siteNotFound on network or server errors — retry silently in background
+      // Do NOT set siteNotFound on network or server errors — retry silently in background (10s backoff)
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
       retryTimerRef.current = setTimeout(() => {
         loadFromDatabase(true).catch(() => {})
-      }, 2000)
+      }, 10000)
 
       throw error
     }
@@ -338,7 +344,7 @@ export function ContentProvider({ children }) {
       }
     }
 
-    const interval = setInterval(checkStatus, 10000)
+    const interval = setInterval(checkStatus, 60000)
     document.addEventListener('visibilitychange', checkStatus)
     window.addEventListener('focus', checkStatus)
 
@@ -349,14 +355,15 @@ export function ContentProvider({ children }) {
     }
   }, [getClientSlug, location.pathname, siteNotFound, loadFromDatabase])
 
-  // ⚡ Background Image Preloader — Pre-caches all memory & gallery photos instantly
+  // ⚡ Background Image Preloader — Pre-caches all memory & gallery photos instantly (only for real client sites)
   useEffect(() => {
-    if (!content) return
+    const slug = getClientSlug()
+    const isRootAdmin = location.pathname.startsWith('/soulove-admin') || location.pathname.startsWith('/api')
+    if (!content || !slug || isRootAdmin || siteNotFound) return
     const isMediaUrl = (src) =>
       typeof src === 'string' &&
       (src.startsWith('http://') ||
        src.startsWith('https://') ||
-       src.startsWith('data:') ||
        src.startsWith('/storage') ||
        src.startsWith('/api/'))
 
@@ -369,9 +376,10 @@ export function ContentProvider({ children }) {
       const img = new Image()
       img.src = src
     })
-  }, [content])
+  }, [content, getClientSlug, location.pathname, siteNotFound])
 
   const dirtySectionsRef = useRef(new Set())
+  const pendingDeletesRef = useRef([])
 
   const saveChanges = useCallback(async (password) => {
     const slug = getClientSlug()
@@ -387,6 +395,18 @@ export function ContentProvider({ children }) {
       throw new Error(message)
     }
 
+    // Prevent saving while a photo is still uploading (blob: temporary preview URL)
+    const hasPendingMemBlob = (contentRef.current?.memories || []).some((m) => typeof m?.image === 'string' && m.image.startsWith('blob:'))
+    const hasPendingGalBlob = (contentRef.current?.galleryItems || []).some((g) => {
+      const u = g?.url || g?.image || ''
+      return typeof u === 'string' && u.startsWith('blob:')
+    })
+    if (hasPendingMemBlob || hasPendingGalBlob) {
+      const message = 'في صورة لسه بتتحمّل — استنى ثواني لحد ما الرفع يخلص وبعدين اضغط حفظ.'
+      setSyncError(message)
+      throw new Error(message)
+    }
+
     if (JSON.stringify(contentRef.current?.memories) !== JSON.stringify(persistedContentRef.current?.memories)) {
       dirtySectionsRef.current.add('memories')
     }
@@ -397,8 +417,27 @@ export function ContentProvider({ children }) {
       dirtySectionsRef.current.add('wishlist')
     }
 
+    const baseContent = contentRef.current
+    // Strip any temporary blob: localUrl from music tracks before saving
+    const sanitizedMusic = baseContent?.music
+      ? {
+          ...baseContent.music,
+          tracks: Array.isArray(baseContent.music.tracks)
+            ? baseContent.music.tracks.map((t) => ({
+                ...t,
+                localUrl: (t?.localUrl && !String(t.localUrl).startsWith('blob:')) ? t.localUrl : (t?.src || ''),
+              }))
+            : [],
+        }
+      : baseContent?.music
+
+    const savedSnapshot = {
+      ...baseContent,
+      music: sanitizedMusic,
+    }
+
     const snapshot = {
-      ...contentRef.current,
+      ...savedSnapshot,
       _dirtySections: Array.from(dirtySectionsRef.current),
     }
     setSyncStatus('saving')
@@ -406,11 +445,21 @@ export function ContentProvider({ children }) {
 
     try {
       await saveRemoteContent(snapshot, password, slug)
-      persistedContentRef.current = contentRef.current
-      setPersistedContent(contentRef.current)
-      userEditedRef.current = false
+      persistedContentRef.current = savedSnapshot
+      setPersistedContent(savedSnapshot)
+      userEditedRef.current = contentRef.current !== baseContent
       dirtySectionsRef.current.clear()
-      if (slug) writeCache(slug, contentRef.current)
+      if (slug) writeCache(slug, savedSnapshot)
+
+      // Execute deferred physical media deletions ONLY after DB save succeeds
+      const toDelete = pendingDeletesRef.current.splice(0, pendingDeletesRef.current.length)
+      toDelete.forEach((assetUrl) => {
+        // Only delete if no longer referenced in savedSnapshot
+        const serialized = JSON.stringify(savedSnapshot)
+        if (assetUrl && !serialized.includes(assetUrl)) {
+          deleteAsset(assetUrl, slug).catch(() => {})
+        }
+      })
 
       let nextLoginPassword = null
       if (snapshot.adminPassword) {
@@ -437,7 +486,7 @@ export function ContentProvider({ children }) {
         setSyncError(message)
         throw Object.assign(new Error(message), { code: 'invalid_password' })
       }
-      setSyncError(error.message || 'فشل الحفظ على Supabase')
+      setSyncError(error.message || 'فشل الحفظ على الخادم')
       throw error
     }
   }, [getClientSlug])
@@ -473,13 +522,9 @@ export function ContentProvider({ children }) {
     if (!clean) return false
 
     const slug = getClientSlug()
-    if (slug) {
-      const serverValid = await verifyAdminPassword(clean, slug)
-      if (serverValid) return true
-    }
+    if (!slug) return false
 
-    const expected = (persistedContentRef.current?.adminPassword || persistedContentRef.current?.password || 'soulove').trim()
-    return clean === expected
+    return await verifyAdminPassword(clean, slug)
   }, [getClientSlug])
 
   const updateField = useCallback(
@@ -600,15 +645,15 @@ export function ContentProvider({ children }) {
     (id) => {
       dirtySectionsRef.current.add('memories')
       const target = (contentRef.current?.memories ?? []).find((m) => String(m.id) === String(id))
-      if (target?.image) {
-        deleteAsset(target.image, getClientSlug()).catch(() => {})
+      if (target?.image && !target.image.startsWith('blob:')) {
+        pendingDeletesRef.current.push(target.image)
       }
       patchContent((prev) => ({
         ...prev,
         memories: (prev.memories ?? []).filter((memory) => String(memory.id) !== String(id)),
       }))
     },
-    [patchContent, getClientSlug],
+    [patchContent],
   )
 
   const reorderMemories = useCallback(
@@ -655,15 +700,15 @@ export function ContentProvider({ children }) {
       dirtySectionsRef.current.add('galleryItems')
       const target = (contentRef.current?.galleryItems ?? []).find((item) => String(item.id) === String(id))
       const imageUrl = target?.url || target?.image
-      if (imageUrl) {
-        deleteAsset(imageUrl, getClientSlug()).catch(() => {})
+      if (imageUrl && !imageUrl.startsWith('blob:')) {
+        pendingDeletesRef.current.push(imageUrl)
       }
       patchContent((prev) => ({
         ...prev,
         galleryItems: (prev.galleryItems ?? []).filter((item) => String(item.id) !== String(id)),
       }))
     },
-    [patchContent, getClientSlug],
+    [patchContent],
   )
 
   const reorderGalleryItems = useCallback(
@@ -733,7 +778,7 @@ export function ContentProvider({ children }) {
       patchContent((prev) => ({
         ...prev,
         wishlist: (prev.wishlist ?? []).map((item) =>
-          item.id === id ? { ...item, completed: !item.completed } : item,
+          String(item.id) === String(id) ? { ...item, completed: !item.completed } : item,
         ),
       }))
     },
@@ -763,6 +808,9 @@ export function ContentProvider({ children }) {
       }
 
       const image = await uploadAsset(compressedFile, 'memories', slug)
+      if (localPreview) {
+        try { URL.revokeObjectURL(localPreview) } catch {}
+      }
       patchContent((prev) => ({
         ...prev,
         memories: prev.memories.map((memory) =>
@@ -796,6 +844,9 @@ export function ContentProvider({ children }) {
       }
 
       const image = await uploadAsset(compressedFile, 'gallery', slug)
+      if (localPreview) {
+        try { URL.revokeObjectURL(localPreview) } catch {}
+      }
       patchContent((prev) => ({
         ...prev,
         galleryItems: (prev.galleryItems ?? []).map((item) =>
@@ -913,13 +964,6 @@ export function ContentProvider({ children }) {
       setMusicUploadError(null)
 
       try {
-        let localUrl = ''
-        try {
-          if (file && typeof URL !== 'undefined' && URL.createObjectURL) {
-            localUrl = URL.createObjectURL(file)
-          }
-        } catch {}
-
         const slug = getClientSlug()
         const uploadFile = await compressAudioToUnder4MB(file)
         const url = await uploadAsset(uploadFile, 'music', slug)
@@ -964,8 +1008,8 @@ export function ContentProvider({ children }) {
     (index = 0) => {
       const currentTracks = getInitialTracks(contentRef.current?.music)
       const targetTrack = currentTracks[index]
-      if (targetTrack?.src) {
-        deleteAsset(targetTrack.src, getClientSlug()).catch(() => {})
+      if (targetTrack?.src && !targetTrack.src.startsWith('blob:')) {
+        pendingDeletesRef.current.push(targetTrack.src)
       }
       patchContent((prev) => {
         const tracksList = getInitialTracks(prev.music)
@@ -983,7 +1027,7 @@ export function ContentProvider({ children }) {
         }
       })
     },
-    [patchContent, getInitialTracks, getClientSlug],
+    [patchContent, getInitialTracks],
   )
 
   const updateMusicTrackTitle = useCallback(

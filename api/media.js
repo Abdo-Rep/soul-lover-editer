@@ -1,7 +1,30 @@
+import { Readable } from 'stream'
+import { pipeline } from 'stream/promises'
+
 export const config = {
   api: {
     responseLimit: false,
   },
+}
+
+function isSafeMediaPath(filePath) {
+  if (!filePath || typeof filePath !== 'string') return false
+  let decoded = filePath
+  try {
+    decoded = decodeURIComponent(filePath)
+  } catch {
+    return false
+  }
+  if (
+    decoded.includes('..') ||
+    decoded.includes('\\') ||
+    decoded.includes('\0') ||
+    decoded.startsWith('/') ||
+    /^[a-z]+:/i.test(decoded)
+  ) {
+    return false
+  }
+  return true
 }
 
 export default async function handler(req, res) {
@@ -14,7 +37,7 @@ export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).json({ error: 'Method Not Allowed' })
 
   const filePath = req.query.path
-  if (!filePath) return res.status(400).json({ error: 'Missing path' })
+  if (!isSafeMediaPath(filePath)) return res.status(400).json({ error: 'Invalid or missing path' })
 
   const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
   const targetUrl = `${SUPABASE_URL}/storage/v1/object/public/site-media/${filePath}`
@@ -61,8 +84,19 @@ export default async function handler(req, res) {
       return res.status(upstream.status).end()
     }
 
-    const arrayBuf = await upstream.arrayBuffer()
-    res.status(upstream.status).end(Buffer.from(arrayBuf))
+    res.status(upstream.status)
+    if (upstream.body && typeof Readable.fromWeb === 'function') {
+      try {
+        await pipeline(Readable.fromWeb(upstream.body), res)
+      } catch (streamErr) {
+        if (streamErr?.code !== 'ERR_STREAM_PREMATURE_CLOSE' && streamErr?.name !== 'AbortError') {
+          throw streamErr
+        }
+      }
+    } else {
+      const arrayBuf = await upstream.arrayBuffer()
+      res.end(Buffer.from(arrayBuf))
+    }
   } catch (err) {
     console.error('Media proxy error:', err)
     return res.status(500).json({ error: 'Failed to fetch media' })
